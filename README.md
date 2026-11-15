@@ -1,5 +1,7 @@
 # ATUW Planner
 
+🚀 **Live at:** [atuw.me](https://atuw.me)
+
 A modern, intelligent time-blocking and routine management platform. ATUW Planner is designed to help users visualize their week, build consistent habits, enforce discipline, and eventually leverage AI to automatically optimize their daily schedules.
 
 Currently running in a blazing-fast offline mode, with a hybrid Cloud + AI architecture on the roadmap.
