@@ -47,5 +47,5 @@ ATUW Planner is evolving from a standalone offline tool into a connected, AI-pow
 To run the current build of ATUW Planner locally:
 
 1. Clone the repository:
-   ```bash
-   git clone https://github.com/AryanChauhanA/ATUW-PLANNER.git
+
+   git clone [github.com/AryanChauhanA/ATUW-PLANNER](https://github.com/AryanChauhanA/ATUW-PLANNER)
