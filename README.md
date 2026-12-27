@@ -37,8 +37,8 @@ Currently running in a blazing-fast offline mode, with a hybrid Cloud + AI archi
 
 ATUW Planner is evolving from a standalone offline tool into a connected, AI-powered productivity ecosystem.
 
-- [ ] **Phase 1: Hybrid Cloud (Supabase):** Integrating PostgreSQL and optional Google Auth for cross-device syncing and remote backup, while preserving immediate offline capabilities.
-- [ ] **Phase 2: Live Deployment:** Hosting via Vercel/Netlify connected to a custom domain.
+- [X] **Phase 1: Hybrid Cloud (Supabase):** Integrating PostgreSQL and optional Google Auth for cross-device syncing and remote backup, while preserving immediate offline capabilities.
+- [X] **Phase 2: Live Deployment:** Hosting via Vercel/Netlify connected to a custom domain.
 - [ ] **Phase 3: The AI Engine:** Integrating a Large Language Model (LLM) to auto-generate and pack schedules based on user-defined scheduling logic (Balanced, Aggressive, Relaxed).
 - [ ] **Phase 4: Progressive Web App (PWA):** Generating service workers for native installation on iOS and Android.
 
