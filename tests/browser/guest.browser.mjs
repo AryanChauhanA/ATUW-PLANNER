@@ -85,7 +85,7 @@ test('signed-out guest browser integration', { timeout: 120000 }, async suite =>
     await first.button('Delete')
     await first.navigate('/')
     await first.text('Edited guest task')
-    assert.equal((await first.stored('completions')).some(item => item.done), true)
+    await first.wait(`JSON.parse(localStorage.getItem('atuw:v2:guest:completions')).items.some(item => item.done)`)
     await first.text('Edited guest task')
     await first.offline(false)
     await first.reload()

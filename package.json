@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "node --test taskStore.test.mjs tests/*.test.mjs",
-    "test:browser:guest": "node --test tests/browser/guest.browser.mjs"
+    "test:browser:guest": "node --test --test-concurrency=1 tests/browser/*.browser.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

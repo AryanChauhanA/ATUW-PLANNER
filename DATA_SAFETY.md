@@ -53,6 +53,20 @@ accesses existing browser/cloud data. See [results and pre-merge gates](ROADMAP.
   automatically without focus, reload or polling, including to an already active
   reader. Ownership changes cancel stale waits. Browsers without
   Web Locks remain read-only instead of risking conflicting writes.
+- A read-only tab can request a confirmed **Make this tab editable** handoff.
+  The writer pauses edits, drains its existing queue and validates local data
+  before releasing its native lock. In-flight responses that cannot be acknowledged
+  after pausing retain their pending markers. The new holder reloads current local
+  state under the shared data lock before editing is enabled. Tabs stay open.
+- Requests use BroadcastChannel, an ephemeral per-workspace local intent record
+  and a separate native handoff lock. The writer validates the active request
+  against its native lock before yielding; buffered cancelled requests cannot
+  transfer ownership after a frozen tab resumes. Competing requests are serialized.
+  A 15-second timeout never steals or forcibly releases a lock. Recovery messages
+  direct the user to the existing tab; automatic handoff on tab closure is preserved.
+- Insecure HTTP, absent Web Locks and blocked messaging have separate explanations.
+  Unsupported coordination never enables a second writer. This coordination works
+  only between cooperating same-origin tabs, not independent devices/old app versions.
 - Auth generations and persisted reset epochs reject stale operations. React
   editors/dialogs remount on account changes and mutations check their owner ticket.
 - Requests have a 12-second abort timeout, at most three attempts per batch,

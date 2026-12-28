@@ -1,6 +1,7 @@
 # ATUW Planner validation roadmap
 
-Updated 2026-12-28 on `assisted/minor-fix`, starting from `5edee9a`.
+Updated 2026-12-28 on `assisted/minor-fix`. Guest verification started from
+`5edee9a`; the cooperative handoff follow-up starts from `114266b`.
 
 Implementation milestones in README do not waive the pre-merge safety gates below.
 Real Google login, authenticated browser integration and live Supabase policy
@@ -36,12 +37,45 @@ until the 30-second timer after its writer closed. Readers now wait in the nativ
 Web Lock queue, with cancellation on workspace changes/disposal. Status text and
 unit/browser regressions describe and verify automatic transfer.
 
+## Completed cooperative handoff verification
+
+- [x] A clearly visible **Make this tab editable** action requests confirmation.
+  Cancelling leaves the writer and all records unchanged. Both tabs can stay open.
+- [x] The writer closes its edit gate before draining queued work. Pending local
+  note edits/outboxes survive transfer. A controlled native data-lock barrier in
+  the browser verifies that ownership is not released while work is outstanding.
+- [x] The requester acquires the native writer lock and rereads the current local
+  workspace under the shared data lock while still read-only. It cannot edit until
+  this load finishes; no document reload is needed.
+- [x] A frozen writer retains its native lock through a 15-second request timeout.
+  The requester stays read-only and receives recovery instructions. Resuming the
+  writer does not honor cancelled buffered requests; manually closing it still
+  transfers editing automatically and preserves saved data.
+- [x] Simultaneous requests from two readers leave exactly one editable tab.
+- [x] A 390 × 844 mobile-sized Chromium viewport shows an on-screen action with
+  at least a 44-pixel touch target. Transfer in both directions works while both
+  tabs remain open; automatic handoff still works after a manual transfer.
+- [x] Missing Web Locks and actual insecure local HTTP show distinct messages,
+  without implying another tab owns a lock or offering an unusable takeover action.
+- [x] Unit regressions cover failed local validation/loading, messaging failure,
+  request cancellation on workspace changes, and a delayed mocked upload whose
+  unacknowledged outbox remains durable for the next writer.
+
+The native Web Lock remains the sole editing authority: no stealing, forced
+release or website-driven tab closing is used. A separate native handoff lock
+serializes requests. BroadcastChannel carries only coordination messages. An
+ephemeral per-workspace intent record is checked against that native handoff
+lock before pausing/releasing, preventing late buffered requests from transferring
+ownership after timeout or abandonment. The intent carries no task/note payload.
+If messaging or safe validation is unavailable, the existing lock is retained
+and recovery remains explicit.
+
 Validation results:
 
 | Command | Result |
 | --- | --- |
-| `npm test` | 79 passed; includes existing mocked account/import/sync/reset and UI-render tests |
-| `npm run test:browser:guest` | 10 browser checks passed in one parent test (11 TAP tests) on Chrome 159 |
+| `npm test` | 89 passed; includes mocked account/import/sync/reset, UI-render and cooperative handoff tests |
+| `npm run test:browser:guest` | 17 browser checks passed in two parent tests (19 TAP tests) on Chrome 159 |
 | Changed/new-file ESLint | Passed |
 | `npm run lint` | Three existing errors in untouched files: BranchEditor unused prop, TaskModal state-in-effect, ThemeContext mixed exports |
 | `npm run build` | Passed; existing >500 kB bundle warning remains |
@@ -64,6 +98,8 @@ is established by signed-out browser tests or existing in-memory mocks.
   completions/streaks, snapshots and preferences. Exercise delayed requests,
   pending uploads/deletes, open editors/dialogs, multiple tabs and reloads. Prove
   no stale response, restoration or upload crosses ownership boundaries.
+  Exercise cooperative handoff during authenticated uploads, reset and account
+  changes; signed-out handoff results do not verify those real-auth transitions.
 - [ ] **Authenticated guest import:** verify the post-initialization prompt for
   new/returning users, account/count display, no automatic import, per-account/
   revision dismissals, returning with new guest content, manual import/recovery,
@@ -85,6 +121,10 @@ is established by signed-out browser tests or existing in-memory mocks.
   unique `user_id`, text IDs and actual SELECT/UPSERT/DELETE ownership enforcement
   for every table, including wrong-account and unauthenticated negative tests.
   Do not change or test production policies using real user records.
+- [ ] **Physical mobile/browser lifecycle:** verify handoff on actual supported
+  Android/iOS browsers, including keyboard visibility, background suspension,
+  process discard and messaging restrictions. A mobile-sized Chromium viewport
+  is covered locally; these real-device behaviors remain unverified.
 - [ ] Resolve the existing repository lint failures, or explicitly agree on their
   baseline treatment before merge. Review the remaining bundle-size warning.
 

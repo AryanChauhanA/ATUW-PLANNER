@@ -7,7 +7,7 @@ const names = Object.keys(definitions)
 
 // Dependencies are injected so tests never need a browser, credentials, or a network.
 export function createDataEngine({ client, storage, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
-  uuid = () => crypto.randomUUID(), locks, timeoutMs = 12000, writeAccess = () => true }) {
+  uuid = () => crypto.randomUUID(), locks, timeoutMs = 12000, writeAccess = () => true, writeError }) {
   let owner
   let account = null
   let authVersion = 0
@@ -55,7 +55,7 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
 
   function check(id, ticket) {
     if (id === undefined || owner !== id || (ticket && ticket.auth !== authVersion)) throw new Error('Account changed; operation stopped.')
-    if (!writeAccess(id)) throw new Error('This workspace is read-only in this tab. Close the writable tab to transfer editing here automatically. A browser with Web Locks support is required.')
+    if (!writeAccess(id)) throw new Error(writeError?.(id) || 'This workspace is read-only in this tab. Use Make this tab editable to request a safe handoff.')
     const state = control(id)
     if (state.reset || (ticket && ticket.epoch !== state.epoch)) throw new Error('Reset pending. Retry reset before editing or syncing this workspace.')
   }
@@ -351,9 +351,20 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
     })
   }
 
+  async function settleWorkspace(id) {
+    const auth = authVersion
+    // Joining this queue also takes the cross-tab data lock. No network calls or
+    // pending markers are discarded: outstanding work settles before validation.
+    await enqueue(id, () => {
+      if (owner !== id || auth !== authVersion) throw new Error('Workspace changed during handoff.')
+      names.forEach(name => readState(name, id))
+      emit()
+    })
+  }
+
   return {
     read: (name, id) => readState(name, id).items,
-    save, change, importData, preserveLegacy, reset, initializeAccount,
+    save, change, importData, preserveLegacy, reset, initializeAccount, settleWorkspace,
     guestImportOffer, assertGuestOffer, dismissGuestOffer,
     load: (name, id) => operate(name, id, 'load'),
     sync: (name, id) => operate(name, id, 'sync'),
