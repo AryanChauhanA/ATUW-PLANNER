@@ -1,8 +1,11 @@
 # Data safety checkpoint follow-up
 
-The new data engine is dependency-injected. All automated tests use an in-memory
-Supabase double and storage map. Tests never import the production client, read
-environment credentials, or access browser storage.
+The data engine is dependency-injected. Unit tests use an in-memory Supabase
+double and storage map. The separate signed-out browser suite runs the actual
+application/SDK in a temporary Chrome profile/context against a local server with
+`.env` loading disabled, dummy local endpoint values and non-local page traffic
+blocked. It uses only isolated guest storage and never seeds authentication or
+accesses existing browser/cloud data. See [results and pre-merge gates](ROADMAP.md).
 
 ## Ownership and migration
 
@@ -46,7 +49,9 @@ environment credentials, or access browser storage.
   Different accounts are independent. Web Locks coordinate requests across tabs.
 - There is one writable tab per account/guest workspace, preventing localStorage
   mutation races. Other tabs read the scoped cache and receive storage events.
-  Close the writer and focus another tab to transfer ownership. Browsers without
+  Readers queue a cancellable Web Lock wait: closing the writer transfers editing
+  automatically without focus, reload or polling, including to an already active
+  reader. Ownership changes cancel stale waits. Browsers without
   Web Locks remain read-only instead of risking conflicting writes.
 - Auth generations and persisted reset epochs reject stale operations. React
   editors/dialogs remount on account changes and mutations check their owner ticket.
@@ -69,7 +74,9 @@ environment credentials, or access browser storage.
 
 ## Validation and limits
 
-Run `npm test`, `npm run lint`, `npm run build` and `git diff --check`.
+Run `npm test`, `npm run test:browser:guest`, `npm run lint`, `npm run build` and
+`git diff --check`. The browser suite needs an installed Chrome/Chromium executable
+(optionally selected with `CHROME_PATH`).
 PowerShell installations that disable npm.ps1 can use `npm.cmd`.
 
 Before release, verify the actual Supabase schema and row-level security policies

@@ -55,7 +55,7 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
 
   function check(id, ticket) {
     if (id === undefined || owner !== id || (ticket && ticket.auth !== authVersion)) throw new Error('Account changed; operation stopped.')
-    if (!writeAccess(id)) throw new Error('This workspace is read-only in this tab. Close its other tab and focus this one to resume. A browser with Web Locks support is required.')
+    if (!writeAccess(id)) throw new Error('This workspace is read-only in this tab. Close the writable tab to transfer editing here automatically. A browser with Web Locks support is required.')
     const state = control(id)
     if (state.reset || (ticket && ticket.epoch !== state.epoch)) throw new Error('Reset pending. Retry reset before editing or syncing this workspace.')
   }

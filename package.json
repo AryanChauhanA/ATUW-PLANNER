@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test taskStore.test.mjs tests/*.test.mjs"
+    "test": "node --test taskStore.test.mjs tests/*.test.mjs",
+    "test:browser:guest": "node --test tests/browser/guest.browser.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

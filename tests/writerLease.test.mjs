@@ -21,7 +21,7 @@ function lockManager() {
   }
 }
 
-test('one writable tab per account; another account is independent and a closed writer can be replaced', async () => {
+test('one writable tab per account; another account is independent and a closed writer is replaced automatically', async () => {
   const locks = lockManager()
   const first = createWriterLease(locks), second = createWriterLease(locks), other = createWriterLease(locks)
   first.activate('A')
@@ -33,11 +33,26 @@ test('one writable tab per account; another account is independent and a closed 
   assert.equal(other.isWritable('B'), true)
   first.dispose()
   await tick()
-  second.activate('A')
-  await tick()
   assert.equal(second.isWritable('A'), true)
   second.dispose()
   other.dispose()
+})
+
+test('a queued reader switching workspaces cannot take over its former workspace after the writer closes', async () => {
+  const locks = lockManager()
+  const writer = createWriterLease(locks), reader = createWriterLease(locks)
+  writer.activate('A')
+  reader.activate('A')
+  await tick()
+  assert.equal(reader.isWritable('A'), false)
+  reader.activate('B')
+  await tick()
+  assert.equal(reader.isWritable('B'), true)
+  writer.dispose()
+  await tick()
+  assert.equal(reader.isWritable('A'), false)
+  assert.equal(reader.isWritable('B'), true)
+  reader.dispose()
 })
 
 test('secondary tab cannot mutate, sync or reset another tab workspace or overwrite its scoped migration', async () => {
