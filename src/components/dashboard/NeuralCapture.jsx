@@ -1,26 +1,31 @@
 import { useState } from 'react'
 import { Zap, BrainCircuit, ExternalLink } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { supabase } from '../../lib/supabase'
+import { readNotes, saveNotes, syncNotes } from '../../utils/notesStore'
 
 export default function NeuralCapture() {
   const [quickNote, setQuickNote] = useState('')
+  const [saving, setSaving] = useState(false)
   const navigate = useNavigate()
 
-  const handleCapture = (e) => {
+  const handleCapture = async (e) => {
     e.preventDefault()
-    if (!quickNote.trim()) return
-
-    const savedNotes = JSON.parse(localStorage.getItem('atuw_neural_notes') || '[]')
-    const newHub = {
-      id: Date.now().toString(),
-      title: quickNote,
-      content: '',
-      parentId: null,
-      updatedAt: Date.now()
+    if (!quickNote.trim() || saving) return
+    setSaving(true)
+    try {
+      const { data: { session }, error } = await supabase.auth.getSession()
+      if (error) throw error
+      const userId = session?.user?.id || null
+      const newHub = { id: Date.now().toString(), title: quickNote, content: '', parentId: null, updatedAt: Date.now() }
+      saveNotes(userId, [newHub, ...readNotes(userId)], [newHub.id])
+      setQuickNote('')
+      if (userId) await syncNotes(userId)
+    } catch (error) {
+      console.error('Quick capture error:', error)
+    } finally {
+      setSaving(false)
     }
-    
-    localStorage.setItem('atuw_neural_notes', JSON.stringify([newHub, ...savedNotes]))
-    setQuickNote('')
   }
 
   return (
@@ -48,6 +53,7 @@ export default function NeuralCapture() {
       <form onSubmit={handleCapture} className="flex gap-2 mt-auto items-stretch">
         <input
           type="text"
+          disabled={saving}
           value={quickNote}
           onChange={(e) => setQuickNote(e.target.value)}
           placeholder="Record a thought..."
@@ -55,7 +61,7 @@ export default function NeuralCapture() {
         />
         <button 
           type="submit"
-          disabled={!quickNote.trim()}
+          disabled={!quickNote.trim() || saving}
           className="bg-brand/10 hover:bg-brand/20 text-brand disabled:opacity-50 disabled:hover:bg-brand/10 border border-brand/20 rounded-xl px-4 h-12 md:h-14 w-12 md:w-14 transition-all flex justify-center items-center flex-shrink-0"
         >
           <BrainCircuit size={18} />

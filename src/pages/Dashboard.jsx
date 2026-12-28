@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { readTasks, loadTasks, syncTasks } from '../utils/taskStore'
 
 import WelcomeHeader from '../components/dashboard/WelcomeHeader'
 import NowAndNext from '../components/dashboard/NowAndNext'
@@ -9,62 +10,7 @@ import ContributionGrid from '../components/dashboard/ContributionGrid'
 import NeuralCapture from '../components/dashboard/NeuralCapture'
 
 export default function Dashboard() {
-  // FIX: Read local storage instantly on first load. No useEffect needed, completely killing the infinite loop.
-  const [tasks, setTasks] = useState(() => {
-    const rawTasks = localStorage.getItem('atuw_tasks')
-    return rawTasks ? JSON.parse(rawTasks) : []
-  })
-  
-  const [history, setHistory] = useState(() => {
-    const rawHistory = localStorage.getItem('atuw_history')
-    return rawHistory ? JSON.parse(rawHistory) : {}
-  })
-
-  const [user, setUser] = useState(null)
-  const [aiModalOpen, setAiModalOpen] = useState(false)
-
-  // 1. Auth Listener & Cloud Data Hydration
-  useEffect(() => {
-    const fetchCloudData = async (userId) => {
-      const { data: tasksData } = await supabase.from('tasks').select('*')
-      if (tasksData && tasksData.length > 0) {
-        const formattedTasks = tasksData.map(dbTask => ({
-          ...dbTask.metadata,
-          id: dbTask.id,
-          day: dbTask.day,
-          hour: dbTask.hour,
-          duration: dbTask.duration || 60,
-        }))
-        setTasks(formattedTasks)
-        localStorage.setItem('atuw_tasks', JSON.stringify(formattedTasks))
-      }
-
-      const { data: settingsData } = await supabase.from('user_settings').select('daily_history').eq('user_id', userId).single()
-      if (settingsData && settingsData.daily_history) {
-        setHistory(settingsData.daily_history)
-        localStorage.setItem('atuw_history', JSON.stringify(settingsData.daily_history))
-      }
-    }
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null)
-      if (session) fetchCloudData(session.user.id)
-    })
-
-    // FIX: Safely store the listener object without deep destructuring
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-      if (session) fetchCloudData(session.user.id)
-    })
-
-    // FIX: Check if the subscription actually exists before unsubscribing during page transitions
-    return () => {
-      if (authListener && authListener.subscription) {
-        authListener.subscription.unsubscribe()
-      }
-    }
-  }, [])
-
+  const [tasks, setTasks] = useState([]); const [history, setHistory] = useState({}); const [user, setUser] = useState(null); const [aiModalOpen, setAiModalOpen] = useState(false); useEffect(() => { let live = true, version = 0, current = undefined, sawAuth = false; const refresh = async (id, v) => { await syncTasks(id); await loadTasks(id); if (live && version === v) setTasks(readTasks(id)); }; const activate = session => { const person = session?.user ?? null; const id = person?.id ?? null; setUser(person); if (id === current) return; current = id; const v = ++version; setTasks(readTasks(id)); setHistory({}); if (id) { void refresh(id, v); void supabase.from('user_settings').select('daily_history').eq('user_id', id).maybeSingle().then(({ data, error }) => { if (live && version === v && !error) setHistory(data?.daily_history ?? {}); }).catch(() => {}); } }; const online = () => { if (current) void refresh(current, version); }; window.addEventListener('online', online); const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => { sawAuth = true; setTimeout(() => { if (live) activate(session); }, 0); }); supabase.auth.getSession().then(({ data }) => { if (live && !sawAuth) activate(data.session); }).catch(() => { if (live && !sawAuth) activate(null); }); return () => { live = false; ++version; subscription.unsubscribe(); window.removeEventListener('online', online); }; }, []);
   // FIX: Added redirectTo so local testing keeps you on localhost without overriding your live site
   const handleGoogleLogin = async () => {
     await supabase.auth.signInWithOAuth({
@@ -75,10 +21,10 @@ export default function Dashboard() {
 
   return (
     <div className="flex flex-col h-full max-w-[1200px] mx-auto overflow-y-auto custom-scrollbar pb-24 space-y-4 md:space-y-6 relative pt-4">
-      
-      <WelcomeHeader 
-        user={user} 
-        onLogin={handleGoogleLogin} 
+
+      <WelcomeHeader
+        user={user}
+        onLogin={handleGoogleLogin}
       />
 
       {/* Main Grid */}
@@ -94,7 +40,7 @@ export default function Dashboard() {
 
       <ContributionGrid history={history} />
 
-      <button 
+      <button
         onClick={() => setAiModalOpen(true)}
         className="fixed bottom-24 md:bottom-8 right-6 md:right-10 bg-brand hover:bg-brand/90 text-white rounded-full p-4 shadow-[0_0_20px_rgba(14,165,233,0.4)] hover:scale-105 transition-all z-50 flex items-center gap-2 group"
       >

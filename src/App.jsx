@@ -25,8 +25,12 @@ function App() {
           
           // 2. Keep one-time tasks if their date is strictly greater than or equal to the threshold
           if (task.targetDate && task.targetDate >= thresholdStr) return true
+          const start = new Date(`${task.targetDate}T00:00:00`)
+          start.setHours(Number(task.hour), 0, 0, 0)
+          const endTime = start.getTime() + Number(task.duration) * 60000
+          if (!Number.isFinite(endTime) || endTime >= Date.now() - 48 * 60 * 60 * 1000) return true
           
-          // 3. Otherwise, it is older than 48 hours -> delete it
+          // Remove only after the task has ended and the retention period has passed.
           return false
         })
 

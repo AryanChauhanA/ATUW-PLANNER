@@ -1,98 +1,99 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { BrainCircuit } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { loadNotes, readNotes, saveNotes, syncNotes } from '../utils/notesStore'
 
 import NexusList from '../components/notes/NexusList'
 import HubEditor from '../components/notes/HubEditor'
 import BranchEditor from '../components/notes/BranchEditor'
 
 export default function Notes() {
-  const [notes, setNotes] = useState(() => {
-    const saved = localStorage.getItem('atuw_neural_notes')
-    return saved ? JSON.parse(saved) : []
-  })
+  const [notes, setNotes] = useState([]);
+  const [ownerId, setOwnerId] = useState(null);
+  const [ready, setReady] = useState(false)
+  const [nameDialog, setNameDialog] = useState(null)
 
   const [activeHubId, setActiveHubId] = useState(null)
   const [activeBranchId, setActiveBranchId] = useState(null)
-  const [maximizedNode, setMaximizedNode] = useState(null) 
+  const [maximizedNode, setMaximizedNode] = useState(null)
 
-  // 1. The Cloud Sync Engine (Debounced)
-  const syncWithCloud = useCallback(async (currentLocalNotes) => {
-    localStorage.setItem('atuw_neural_notes', JSON.stringify(currentLocalNotes))
-    
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
-
-    try {
-      const cloudReadyNotes = currentLocalNotes.map(note => ({
-        id: note.id,
-        user_id: session.user.id,
-        content: note.content || '',
-        metadata: {
-          title: note.title,
-          parentId: note.parentId,
-          updatedAt: note.updatedAt
+  useEffect(() => {
+    let alive = true;
+    let generation = 0;
+    let current;
+    const load = async session => {
+      if (!alive) return;
+      const id = session?.user?.id || null;
+      if (id === current) return;
+      current = id;
+      const run = ++generation;
+      setReady(false);
+      setNameDialog(null)
+      setOwnerId(id);
+      setNotes([]);
+      setActiveHubId(null);
+      setActiveBranchId(null);
+      setMaximizedNode(null);
+      try {
+        const loaded = await loadNotes(id);
+        if (alive && run === generation) {
+          setNotes(loaded);
+          setReady(true)
         }
-      }))
-
-      if (cloudReadyNotes.length > 0) {
-        await supabase.from('neural_notes').upsert(cloudReadyNotes, { onConflict: 'id' })
+      } catch (error) {
+        console.error('Notes load error:', error);
+        if (alive && run === generation) {
+          setNotes(readNotes(id));
+          setReady(true)
+        }
       }
-    } catch (error) {
-      console.error("Notes Sync Error:", error)
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => { setTimeout(() => load(session), 0) });
+    return () => {
+      alive = false;
+      generation++;
+      subscription.unsubscribe()
     }
   }, [])
-
-  // 2. Initial Cloud Pull
+  const commitNotes = (next, changed = [], removed = []) => {
+    saveNotes(ownerId, next, changed, removed);
+    setNotes(next)
+  }
   useEffect(() => {
-    const fetchCloudNotes = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
-
-      const { data, error } = await supabase.from('neural_notes').select('*')
-      
-      if (data && data.length > 0) {
-        const formattedData = data.map(dbNote => ({
-          id: dbNote.id,
-          content: dbNote.content,
-          ...dbNote.metadata // Unpacks title, parentId, updatedAt
-        }))
-        
-        setNotes(formattedData)
-        localStorage.setItem('atuw_neural_notes', JSON.stringify(formattedData))
-      }
-    }
-    fetchCloudNotes()
-  }, [])
-
-  // 3. Trigger Sync (with 1-second debounce for smooth typing)
+    if (!ready || !ownerId) return;
+    const timeout = setTimeout(() => syncNotes(ownerId), 1000);
+    return () => clearTimeout(timeout)
+  }, [notes, ready, ownerId])
   useEffect(() => {
-    const timeoutId = setTimeout(() => syncWithCloud(notes), 1000)
-    return () => clearTimeout(timeoutId)
-  }, [notes, syncWithCloud])
+    if (!ready || !ownerId) return;
+    const interval = setInterval(() => syncNotes(ownerId), 15000);
+    return () => clearInterval(interval)
+  }, [ready, ownerId])
 
   useEffect(() => {
     if (!activeHubId && maximizedNode === 'hub') setMaximizedNode(null)
     if (!activeBranchId && maximizedNode === 'branch') setMaximizedNode(null)
   }, [activeHubId, activeBranchId, maximizedNode])
 
-  const rootHubs = notes.filter(n => !n.parentId)
+  if (!ready) return <div className="p-4 text-muted">Loading notes...</div>
+  const rootHubs = notes.filter(n => !n.parentId).sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))
   const activeHub = notes.find(n => n.id === activeHubId)
   const activeBranch = notes.find(n => n.id === activeBranchId)
   const hubBranches = activeHub ? notes.filter(n => n.parentId === activeHub.id) : []
 
-  const createNote = (parentId = null) => {
-    const newNote = {
+  const createNote = (parentId = null) => setNameDialog({ parentId, name: '' })
+  const finishCreate = (parentId, name) => {
+        const newNote = {
       id: Date.now().toString(),
-      title: parentId ? 'New Branch' : 'New Neural Hub',
+      title: name.trim() || (parentId ? 'New Branch' : 'New Neural Hub'),
       content: '',
       parentId,
       updatedAt: Date.now()
     }
-    setNotes([newNote, ...notes])
+    commitNotes([newNote, ...notes], [newNote.id])
     if (parentId) {
       setActiveBranchId(newNote.id)
-      if (maximizedNode === 'hub') setMaximizedNode(null) 
+      if (maximizedNode === 'hub') setMaximizedNode(null)
     } else {
       setActiveHubId(newNote.id)
       setActiveBranchId(null)
@@ -100,27 +101,16 @@ export default function Notes() {
   }
 
   const updateNote = (id, field, value) => {
-    setNotes(notes.map(note => 
-      note.id === id ? { ...note, [field]: value, updatedAt: Date.now() } : note
-    ))
+    commitNotes(notes.map(note => note.id === id ? { ...note, [field]: value, updatedAt: Date.now() } : note), [id])
   }
 
-  const deleteNote = async (id) => {
-    // 1. Local update
-    setNotes(notes.filter(n => n.id !== id && n.parentId !== id))
+  const deleteNote = id => {
+    const removed = notes.filter(n => n.id === id || n.parentId === id).map(n => n.id);
+    commitNotes(notes.filter(n => !removed.includes(n.id)), [], removed);
     if (activeHubId === id) {
-      setActiveHubId(null)
+      setActiveHubId(null);
       setActiveBranchId(null)
-    }
-    if (activeBranchId === id) setActiveBranchId(null)
-
-    // 2. Cloud update (Directly delete to keep DB clean)
-    const { data: { session } } = await supabase.auth.getSession()
-    if (session) {
-      await supabase.from('neural_notes').delete().eq('id', id)
-      // Also delete any child branches that belong to this hub
-      await supabase.from('neural_notes').delete().eq('metadata->>parentId', id)
-    }
+    } if (activeBranchId === id) setActiveBranchId(null)
   }
 
   return (
@@ -132,18 +122,18 @@ export default function Notes() {
       </div>
 
       <div className="flex flex-1 gap-4 overflow-hidden h-[calc(100vh-12rem)] md:h-[calc(100vh-8rem)]">
-        
-        <NexusList 
+
+        <NexusList
           hubs={rootHubs}
           activeHubId={activeHubId}
           setActiveHubId={setActiveHubId}
           setActiveBranchId={setActiveBranchId}
           createNote={createNote}
-          isHidden={maximizedNode !== null} 
+          isHidden={maximizedNode !== null}
         />
 
         {activeHub && (
-          <HubEditor 
+          <HubEditor
             hub={activeHub}
             branches={hubBranches}
             activeBranchId={activeBranchId}
@@ -160,7 +150,7 @@ export default function Notes() {
         )}
 
         {activeBranch && (
-          <BranchEditor 
+          <BranchEditor
             branch={activeBranch}
             parentHub={activeHub}
             branches={hubBranches}
@@ -173,6 +163,19 @@ export default function Notes() {
           />
         )}
       </div>
+{nameDialog && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm transition-opacity p-4">
+    <form className="bg-surface border border-border p-6 rounded-2xl shadow-2xl w-full max-w-sm border-t-brand/50" role="dialog" aria-modal="true" aria-labelledby="name-dialog-title" onSubmit={(e) => { e.preventDefault(); finishCreate(nameDialog.parentId, nameDialog.name); setNameDialog(null) }} onKeyDown={(e) => { if (e.key === 'Escape') setNameDialog(null) }}>
+    <h2 id="name-dialog-title" className="text-xl font-bold text-primary mb-4">{nameDialog.parentId ? 'Create Branch' : 'Create Hub'}</h2>
+    <label htmlFor="note-name" className="block text-sm font-medium text-muted mb-2">{nameDialog.parentId ? 'Branch name' : 'Hub name'}</label>
+    <input id="note-name" type="text" autoFocus value={nameDialog.name} onChange={(e) => setNameDialog({ ...nameDialog, name: e.target.value })} placeholder={nameDialog.parentId ? 'New Branch' : 'New Neural Hub'} className="w-full bg-background border border-border rounded-xl px-4 py-3 mb-4 text-primary focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/50 transition-all" />
+    <div className="flex gap-3">
+    <button type="button" onClick={() => setNameDialog(null)} className="flex-1 px-4 py-3 rounded-xl border border-border text-muted hover:text-primary transition-colors">Cancel</button>
+    <button type="submit" className="flex-1 px-4 py-3 rounded-xl bg-brand text-white font-bold hover:bg-brand/90 transition-colors">Create</button>
+    </div>
+    </form>
+    </div>
+)}
     </div>
   )
 }

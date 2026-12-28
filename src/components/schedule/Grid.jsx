@@ -75,16 +75,34 @@ export default function Grid({ tasks, onSlotClick, onTaskClick, isFullView, targ
   // --- EXPIRED LOGIC: Check if a One-Time task is in the past ---
   const checkIsExpired = (task) => {
     if (task.isRoutine !== false) return false
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    
-    if (task.targetDate < todayStr) return true
-    if (task.targetDate === todayStr) {
-      const currentMins = (now.getHours() * 60) + now.getMinutes()
-      const endMins = (parseInt(task.hour) * 60) + parseInt(task.duration)
-      return currentMins >= endMins
-    }
-    return false
+    const start = new Date(`${task.targetDate}T00:00:00`)
+    start.setHours(Number(task.hour), 0, 0, 0)
+    return Number.isFinite(start.getTime()) && start.getTime() + Number(task.duration) * 60000 <= now.getTime()
   }
+  const taskSegments = tasks.flatMap(task => {
+    const firstDay = days.indexOf(task.day)
+    const target = new Date(`${task.targetDate}T00:00:00`)
+    const dayNumber = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+    let offset = task.isRoutine === false && Number.isFinite(target.getTime()) ? Math.max(0, dayNumber(startOfWeekDate) - dayNumber(target)) : 0
+    let remaining = task.isRoutine === false ? Number(task.duration) : Math.min(Number(task.duration), 10080)
+    if (offset) remaining -= (24 - Number(task.hour)) * 60 + (offset - 1) * 1440
+    let hour = offset ? 0 : Number(task.hour)
+    const endOffset = offset + (task.isRoutine === false ? 7 : 8)
+    const segments = []
+    while (firstDay >= 0 && remaining > 0 && offset < endOffset) {
+      const duration = Math.min(remaining, (24 - hour) * 60)
+      if (!Number.isFinite(duration) || duration <= 0) break
+      const dayIndex = (firstDay + offset) % 7
+      const date = new Date(`${task.targetDate}T00:00:00`)
+      date.setDate(date.getDate() + offset)
+      const segmentDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+      if (task.isRoutine !== false || segmentDate === currentWeekDates[days[dayIndex]]) segments.push({ task, dayIndex, hour, duration, segment: offset })
+      remaining -= duration
+      hour = 0
+      offset += 1
+    }
+    return segments
+  })
 
   const getTaskTop = (hour) => isFullView ? `${(hour / 24) * 100}%` : `${hour * 60}px`
   const getTaskHeight = (duration) => isFullView ? `${(duration / 1440) * 100}%` : `${duration}px`
@@ -129,10 +147,7 @@ export default function Grid({ tasks, onSlotClick, onTaskClick, isFullView, targ
             </div>
           </div>
 
-          {tasks
-            .filter(task => task.isRoutine !== false || task.targetDate === currentWeekDates[task.day])
-            .map((task) => {
-            const dayIndex = days.indexOf(task.day)
+          {taskSegments.map(({ task, dayIndex, hour, duration, segment }) => {
             let colorTheme = "bg-brand/20 border-brand/30 text-brand"
             if (task.category === 'Exam') colorTheme = "bg-red-500/20 border-red-500/30 text-red-500"
             if (task.category === 'Other') colorTheme = "bg-emerald-500/20 border-emerald-500/30 text-emerald-600"
@@ -144,12 +159,12 @@ export default function Grid({ tasks, onSlotClick, onTaskClick, isFullView, targ
 
             return (
               <div 
-                key={task.id}
+                key={`${task.id}-${segment}`}
                 onClick={(e) => { e.stopPropagation(); onTaskClick(task); }}
                 className={`absolute z-10 rounded-lg border backdrop-blur-md p-1.5 md:p-2 shadow-sm flex flex-col overflow-hidden cursor-pointer transition-all ${colorTheme} ${isExpired ? 'opacity-40 grayscale hover:opacity-60' : 'hover:brightness-125'}`}
                 style={{
-                  top: getTaskTop(task.hour),
-                  height: getTaskHeight(task.duration),
+                  top: getTaskTop(hour),
+                  height: getTaskHeight(duration),
                   left: `calc(4rem + ${dayIndex} * ((100% - 4rem) / 7))`, 
                   width: `calc(((100% - 4rem) / 7) - 6px)`, 
                   marginLeft: '3px'

@@ -1,3 +1,4 @@
+import { clearTasks } from '../../utils/taskStore'
 import { AlertTriangle, Trash2, CalendarX2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 
@@ -8,19 +9,13 @@ export default function DangerZone() {
     if (!confirmed) return
 
     try {
-      // 1. Clear Local Storage
-      localStorage.setItem('atuw_tasks', '[]')
-      
-      // 2. Clear Cloud (If logged in)
-      const { data: { session } } = await supabase.auth.getSession()
-      if (session) {
-        await supabase.from('tasks').delete().eq('user_id', session.user.id)
-      }
+const { data: { session } } = await supabase.auth.getSession(); await clearTasks(session?.user.id || null);
 
       // 3. Force a reload to instantly clear the UI
       window.location.reload()
     } catch (error) {
       console.error("Error clearing schedule:", error)
+      window.alert('Could not clear the schedule. Check your connection and try again.')
     }
   }
 
@@ -29,15 +24,15 @@ export default function DangerZone() {
     if (!confirmed) return
 
     try {
+      const { data: { session } } = await supabase.auth.getSession(); await clearTasks(session?.user.id || null);
       // 1. Clear all ATUW keys from Local Storage
       const keys = ['atuw_tasks', 'atuw_neural_notes', 'atuw_schedule_history', 'atuw_history', 'atuw_username', 'atuw_strict', 'atuw_audio', 'atuw_weekstart', 'atuw_timeformat', 'atuw_defaultblock', 'atuw_accent', 'atuw_aistyle']
       keys.forEach(key => localStorage.removeItem(key))
+      Object.keys(localStorage).filter(key => key.startsWith('atuw_tasks:')).forEach(key => localStorage.removeItem(key))
 
       // 2. Clear Cloud (If logged in)
-      const { data: { session } } = await supabase.auth.getSession()
       if (session) {
         const userId = session.user.id
-        await supabase.from('tasks').delete().eq('user_id', userId)
         await supabase.from('neural_notes').delete().eq('user_id', userId)
         await supabase.from('schedule_history').delete().eq('user_id', userId)
         await supabase.from('user_settings').delete().eq('user_id', userId)
@@ -50,6 +45,7 @@ export default function DangerZone() {
       window.location.href = '/'
     } catch (error) {
       console.error("Error wiping data:", error)
+      window.alert('Wipe could not be completed. Some data may already have been removed; check your connection and try again.')
     }
   }
 

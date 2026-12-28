@@ -40,7 +40,7 @@ export default function NowAndNext({ tasks }) {
   const navigateToSchedule = (task) => {
     if (task) {
       navigate('/schedule', { state: { targetHour: task.hour, targetDay: task.day } })
-    }
+    } else { navigate('/schedule') }
   }
 
   return (
@@ -73,9 +73,9 @@ export default function NowAndNext({ tasks }) {
               </p>
             </div>
           ) : (
-            <div className="bg-surface border border-border/50 rounded-xl p-4 flex-1 flex flex-col justify-center items-center text-muted border-dashed">
+            <button type="button" onClick={() => navigateToSchedule()} className="bg-surface border border-border/50 rounded-xl p-4 flex-1 flex flex-col justify-center items-center text-muted border-dashed cursor-pointer hover:border-brand/40" title="Open Schedule Grid">
               <span className="text-sm font-medium">Free block</span>
-            </div>
+            </button>
           )}
         </div>
 
@@ -96,9 +96,9 @@ export default function NowAndNext({ tasks }) {
               <p className="text-xs md:text-sm text-muted">Starts at {formatTime(nextTask.hour)}</p>
             </div>
           ) : (
-            <div className="bg-surface border border-border/50 rounded-xl p-4 flex-1 flex flex-col justify-center items-center text-muted border-dashed">
+            <button type="button" onClick={() => navigateToSchedule()} className="bg-surface border border-border/50 rounded-xl p-4 flex-1 flex flex-col justify-center items-center text-muted border-dashed cursor-pointer hover:border-brand/40" title="Open Schedule Grid">
               <span className="text-sm font-medium">Schedule clear</span>
-            </div>
+            </button>
           )}
         </div>
         
