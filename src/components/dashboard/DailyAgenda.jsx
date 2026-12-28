@@ -1,9 +1,8 @@
 import { CheckSquare, Lock, History, AlertCircle } from 'lucide-react'
 import { useSettings } from '../../contexts/SettingsContext'
 import { playChime } from '../../utils/audio'
-import { supabase } from '../../lib/supabase'
 
-export default function DailyAgenda({ tasks, history, setHistory }) {
+export default function DailyAgenda({ tasks, history, onToggle }) {
   const { strictMode, timeFormat, audioChimes } = useSettings() 
   
   const now = new Date()
@@ -41,29 +40,11 @@ export default function DailyAgenda({ tasks, history, setHistory }) {
   const toggleTask = async (id, dateStr, isFutureLocked, isStrictLocked) => {
     if (isFutureLocked || isStrictLocked) return
 
-    const rawHistory = history[dateStr]
-    const completedIds = Array.isArray(rawHistory) ? rawHistory : []
-    
-    let newCompleted;
-    if (completedIds.includes(id)) {
-      newCompleted = completedIds.filter(taskId => taskId !== id)
-    } else {
-      newCompleted = [...completedIds, id]
-      if (audioChimes) playChime()
-    }
-
-    const newHistory = { ...history, [dateStr]: newCompleted }
-    
-    // 1. Instant Local Update
-    setHistory(newHistory)
-    localStorage.setItem('atuw_history', JSON.stringify(newHistory))
-
-    // 2. Silent Cloud Backup
-    const { data: { session } } = await supabase.auth.getSession()
-    if (session) {
-      await supabase.from('user_settings').update({ 
-        daily_history: newHistory 
-      }).eq('user_id', session.user.id)
+    try {
+      const completed = onToggle(id, dateStr)
+      if (completed && audioChimes) playChime()
+    } catch (error) {
+      window.alert(error.message || 'Completion could not be saved on this device.')
     }
   }
 

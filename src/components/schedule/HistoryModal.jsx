@@ -1,88 +1,19 @@
-import { useState, useEffect } from 'react'
-import { supabase } from '../../lib/supabase'
+import { useOwnedData } from '../../hooks/useOwnedData'
 
 export default function HistoryModal({ isOpen, onClose, currentTasks, onLoadSnapshot }) {
-  const [history, setHistory] = useState(() => {
-    try {
-      const savedHistory = localStorage.getItem('atuw_schedule_history') 
-      if (!savedHistory) return []
-      const parsedData = JSON.parse(savedHistory)
-      if (!Array.isArray(parsedData)) return []
-      return parsedData
-    } catch (error) {
-      return [] 
-    }
-  })
-
-  // 1. Initial Cloud Pull
-  useEffect(() => {
-    const fetchCloudHistory = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
-
-      const { data, error } = await supabase
-        .from('schedule_history')
-        .select('*')
-        .order('created_at', { ascending: false }) // Newest first
-
-      if (data && data.length > 0) {
-        const formattedHistory = data.map(row => ({
-          id: row.id,
-          ...row.snapshot_data // Unpacks the name, timestamp, and task array
-        }))
-        setHistory(formattedHistory)
-        localStorage.setItem('atuw_schedule_history', JSON.stringify(formattedHistory))
-      }
-    }
-    fetchCloudHistory()
-  }, [])
-
-  useEffect(() => {
-    localStorage.setItem('atuw_schedule_history', JSON.stringify(history))
-  }, [history])
-
+  const snapshots = useOwnedData('snapshots')
+  const createdTime = snapshot => Number(snapshot.createdAt) || Date.parse(snapshot.createdAt || '') || 0
+  const history = [...snapshots.items].sort((a, b) => createdTime(b) - createdTime(a))
   if (!isOpen) return null
 
-  const handleSaveSnapshot = async () => {
-    const safeTasks = Array.isArray(currentTasks) ? currentTasks : []
-    const newSnapshot = {
-      id: Math.random().toString(36).substr(2, 9),
-      timestamp: new Date().toLocaleString([], { 
-        year: 'numeric', month: 'short', day: 'numeric', 
-        hour: '2-digit', minute: '2-digit' 
-      }),
-      name: `Snapshot ${history.length + 1}`,
-      tasks: [...safeTasks] 
-    }
-    
-    // 1. Local update
-    setHistory([newSnapshot, ...history]) 
-
-    // 2. Cloud update
-    const { data: { session } } = await supabase.auth.getSession()
-    if (session) {
-      await supabase.from('schedule_history').insert({
-        id: newSnapshot.id,
-        user_id: session.user.id,
-        snapshot_data: {
-          timestamp: newSnapshot.timestamp,
-          name: newSnapshot.name,
-          tasks: newSnapshot.tasks
-        }
-      })
-    }
+  const handleSaveSnapshot = () => {
+    snapshots.change({
+      id: crypto.randomUUID(), timestamp: new Date().toLocaleString(), createdAt: Date.now(),
+      name: 'Snapshot ' + (history.length + 1),
+      tasks: Array.isArray(currentTasks) ? currentTasks : [],
+    })
   }
-  
-  const handleDelete = async (id) => {
-    // 1. Local update
-    setHistory(history.filter(h => h.id !== id))
-
-    // 2. Cloud update
-    const { data: { session } } = await supabase.auth.getSession()
-    if (session) {
-      await supabase.from('schedule_history').delete().eq('id', id)
-    }
-  }
+  const handleDelete = id => snapshots.update(items => items.filter(item => item.id !== id))
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm transition-opacity p-4">
@@ -122,8 +53,10 @@ export default function HistoryModal({ isOpen, onClose, currentTasks, onLoadSnap
                   </button>
                   <button 
                     onClick={() => {
-                      onLoadSnapshot(snapshot.tasks || [])
-                      onClose()
+                      try {
+                        snapshots.assertCurrent()
+                        if (onLoadSnapshot(snapshot.tasks || []) !== false) onClose()
+                      } catch (error) { window.alert(error.message) }
                     }}
                     className="flex-1 md:flex-none px-4 py-1.5 bg-surface text-primary border border-border rounded-lg text-xs font-bold hover:bg-surface-hover transition-colors"
                   >

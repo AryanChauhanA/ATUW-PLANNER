@@ -1,51 +1,39 @@
 import { clearTasks } from '../../utils/taskStore'
 import { AlertTriangle, Trash2, CalendarX2 } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { dataEngine } from '../../utils/appData'
+import { useOwnedData } from '../../hooks/useOwnedData'
 
 export default function DangerZone() {
+  const workspace = useOwnedData('settings')
   
   const handleClearSchedule = async () => {
     const confirmed = window.confirm("Are you sure you want to clear your entire schedule? This will delete all current tasks. Your settings and neural notes will be safe.")
     if (!confirmed) return
 
     try {
-const { data: { session } } = await supabase.auth.getSession(); await clearTasks(session?.user.id || null);
+      if (dataEngine.getOwner() !== workspace.ownerId) throw new Error('Account changed. Try again.')
+      await clearTasks(workspace.ownerId)
 
       // 3. Force a reload to instantly clear the UI
       window.location.reload()
     } catch (error) {
       console.error("Error clearing schedule:", error)
-      window.alert('Could not clear the schedule. Check your connection and try again.')
+      window.alert(error.message || 'Could not clear the schedule. Retry when connected.')
     }
   }
 
   const handleWipeData = async () => {
-    const confirmed = window.confirm("WARNING: This will permanently delete ALL your tasks, notes, history, and settings from this device and the cloud. This cannot be undone. Proceed?")
+    const confirmed = window.confirm(`Permanently delete tasks, notes, history and settings for ${workspace.ownerId ? 'the currently signed-in account, locally and in the cloud' : 'this guest workspace'}? Other accounts, guest data when signed in, and unassigned legacy recovery copies are preserved. If cloud deletion fails, synchronization stays paused until you retry reset. Proceed?`)
     if (!confirmed) return
 
     try {
-      const { data: { session } } = await supabase.auth.getSession(); await clearTasks(session?.user.id || null);
-      // 1. Clear all ATUW keys from Local Storage
-      const keys = ['atuw_tasks', 'atuw_neural_notes', 'atuw_schedule_history', 'atuw_history', 'atuw_username', 'atuw_strict', 'atuw_audio', 'atuw_weekstart', 'atuw_timeformat', 'atuw_defaultblock', 'atuw_accent', 'atuw_aistyle']
-      keys.forEach(key => localStorage.removeItem(key))
-      Object.keys(localStorage).filter(key => key.startsWith('atuw_tasks:')).forEach(key => localStorage.removeItem(key))
-
-      // 2. Clear Cloud (If logged in)
-      if (session) {
-        const userId = session.user.id
-        await supabase.from('neural_notes').delete().eq('user_id', userId)
-        await supabase.from('schedule_history').delete().eq('user_id', userId)
-        await supabase.from('user_settings').delete().eq('user_id', userId)
-        
-        // Log them out since their account data is wiped
-        await supabase.auth.signOut()
-      }
-
-      // 3. Send them back to the dashboard fresh
+      // Reset also resumes a previously incomplete reset; ordinary edits stay blocked.
+      if (dataEngine.getOwner() !== workspace.ownerId) throw new Error('Account changed. Try again.')
+      await dataEngine.reset(workspace.ownerId)
       window.location.href = '/'
     } catch (error) {
       console.error("Error wiping data:", error)
-      window.alert('Wipe could not be completed. Some data may already have been removed; check your connection and try again.')
+      window.alert(error.message || 'Reset incomplete. Synchronization is paused; retry reset.')
     }
   }
 

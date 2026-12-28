@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Zap, BrainCircuit, ExternalLink } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../../lib/supabase'
-import { readNotes, saveNotes, syncNotes } from '../../utils/notesStore'
+import { useOwnedData } from '../../hooks/useOwnedData'
 
 export default function NeuralCapture() {
+  const notes = useOwnedData('notes')
   const [quickNote, setQuickNote] = useState('')
   const [saving, setSaving] = useState(false)
   const navigate = useNavigate()
@@ -14,15 +14,12 @@ export default function NeuralCapture() {
     if (!quickNote.trim() || saving) return
     setSaving(true)
     try {
-      const { data: { session }, error } = await supabase.auth.getSession()
-      if (error) throw error
-      const userId = session?.user?.id || null
       const newHub = { id: Date.now().toString(), title: quickNote, content: '', parentId: null, updatedAt: Date.now() }
-      saveNotes(userId, [newHub, ...readNotes(userId)], [newHub.id])
+      if (!notes.change(newHub)) return
       setQuickNote('')
-      if (userId) await syncNotes(userId)
     } catch (error) {
       console.error('Quick capture error:', error)
+      window.alert(error.message || 'Could not save the note on this device.')
     } finally {
       setSaving(false)
     }

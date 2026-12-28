@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import { UserCircle } from 'lucide-react'
 import logo from '../../assets/logo.svg'
+import { useSettings } from '../../contexts/SettingsContext'
 
 // Notice the new 'user' prop and renamed 'onLogin' prop to match Dashboard
 export default function WelcomeHeader({ user, onLogin }) {
   const [time, setTime] = useState(new Date())
-  const [name, setName] = useState(() => localStorage.getItem('atuw_username') || '')
+  const { displayName: name, setDisplayName: setName } = useSettings()
   const [inputName, setInputName] = useState('')
 
   useEffect(() => {
@@ -16,7 +17,6 @@ export default function WelcomeHeader({ user, onLogin }) {
   const handleSaveName = (e) => {
     e.preventDefault()
     if (inputName.trim()) {
-      localStorage.setItem('atuw_username', inputName.trim())
       setName(inputName.trim())
     }
   }

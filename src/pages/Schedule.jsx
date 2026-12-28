@@ -1,9 +1,8 @@
-import { useState, useEffect, useRef } from 'react'
-import { readTasks, saveTasks, loadTasks, syncTasks } from '../utils/taskStore'
+import { useState } from 'react'
+import { useOwnedData } from '../hooks/useOwnedData'
 import { useLocation } from 'react-router-dom'
 import { Sparkles, History, BarChart3, Shrink } from 'lucide-react'
 import { useSettings } from '../contexts/SettingsContext'
-import { supabase } from '../lib/supabase'
 
 import Grid from '../components/schedule/Grid'
 import TaskModal from '../components/schedule/TaskModal'
@@ -24,12 +23,8 @@ export default function Schedule() {
   
   const { startOfWeek, timeFormat, defaultBlock } = useSettings()
 
-  const [tasks, setTasks] = useState([])
-  const tasksRef = useRef([])
-  const activeUser = useRef(undefined)
-  useEffect(() => { let live = true, version = 0, current = undefined, sawAuth = false; const show = value => { tasksRef.current = value; setTasks(value) }; const refresh = async (id, v) => { await syncTasks(id); await loadTasks(id); if (live && version === v) show(readTasks(id)) }; const activate = session => { const id = session?.user?.id || null; if (id === current) return; current = id; activeUser.current = id; const v = ++version; show(readTasks(id)); setIsModalOpen(false); setEditingTask(null); if (id) void refresh(id, v) }; const onOnline = () => { if (current) void refresh(current, version) }; window.addEventListener('online', onOnline); const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => { sawAuth = true; setTimeout(() => { if (live) activate(session) }, 0) }); supabase.auth.getSession().then(({ data }) => { if (live && !sawAuth) activate(data.session) }).catch(() => { if (live && !sawAuth) activate(null) }); return () => { live = false; ++version; activeUser.current = undefined; subscription.unsubscribe(); window.removeEventListener('online', onOnline) } }, [])
-    const commitTasks = update => { const id = activeUser.current; if (id === undefined) return; const before = tasksRef.current; const next = update(before); const changed = next.filter(task => JSON.stringify(task) !== JSON.stringify(before.find(old => old.id === task.id))).map(task => task.id); const removed = before.filter(task => !next.some(item => item.id === task.id)).map(task => task.id); saveTasks(id, next, changed, removed); tasksRef.current = next; setTasks(next); if (id) void syncTasks(id) }
-    const handleSlotClick = (day, hour) => {
+  const { items: tasks, update: commitTasks } = useOwnedData('tasks')
+  const handleSlotClick = (day, hour) => {
     setEditingTask(null)
     setSelectedSlot({ day, hour })
     setIsModalOpen(true)
@@ -41,8 +36,21 @@ export default function Schedule() {
     setIsModalOpen(true)
   }
 
-  const handleSaveTask = taskData => { if (editingTask) { commitTasks(current => current.map(t => t.id === editingTask.id ? { ...t, ...taskData } : t)) } else { const newTask = { id: Math.random().toString(36).substr(2, 9), day: selectedSlot.day, hour: selectedSlot.hour, duration: parseInt(defaultBlock), ...taskData }; commitTasks(current => [...current, newTask]) } setIsModalOpen(false); setEditingTask(null) }
-  const handleDeleteTask = taskId => { commitTasks(current => current.filter(t => t.id !== taskId)); setIsModalOpen(false); setEditingTask(null) }
+  const handleSaveTask = taskData => {
+    const saved = editingTask
+      ? commitTasks(current => current.map(task => task.id === editingTask.id ? { ...task, ...taskData } : task))
+      : commitTasks(current => [...current, {
+        id: crypto.randomUUID(), day: selectedSlot.day, hour: selectedSlot.hour,
+        duration: parseInt(defaultBlock), ...taskData,
+      }])
+    if (saved) { setIsModalOpen(false); setEditingTask(null) }
+  }
+  const handleDeleteTask = taskId => {
+    if (commitTasks(current => current.filter(task => task.id !== taskId))) {
+      setIsModalOpen(false)
+      setEditingTask(null)
+    }
+  }
   const handleLoadSnapshot = snapshotTasks => commitTasks(() => snapshotTasks)
 
   return (

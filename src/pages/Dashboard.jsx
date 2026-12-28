@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { readTasks, loadTasks, syncTasks } from '../utils/taskStore'
+import { useOwnedData } from '../hooks/useOwnedData'
+import { toHistory } from '../utils/dataModel'
+import { dataEngine } from '../utils/appData'
 
 import WelcomeHeader from '../components/dashboard/WelcomeHeader'
 import NowAndNext from '../components/dashboard/NowAndNext'
@@ -10,7 +12,17 @@ import ContributionGrid from '../components/dashboard/ContributionGrid'
 import NeuralCapture from '../components/dashboard/NeuralCapture'
 
 export default function Dashboard() {
-  const [tasks, setTasks] = useState([]); const [history, setHistory] = useState({}); const [user, setUser] = useState(null); const [aiModalOpen, setAiModalOpen] = useState(false); useEffect(() => { let live = true, version = 0, current = undefined, sawAuth = false; const refresh = async (id, v) => { await syncTasks(id); await loadTasks(id); if (live && version === v) setTasks(readTasks(id)); }; const activate = session => { const person = session?.user ?? null; const id = person?.id ?? null; setUser(person); if (id === current) return; current = id; const v = ++version; setTasks(readTasks(id)); setHistory({}); if (id) { void refresh(id, v); void supabase.from('user_settings').select('daily_history').eq('user_id', id).maybeSingle().then(({ data, error }) => { if (live && version === v && !error) setHistory(data?.daily_history ?? {}); }).catch(() => {}); } }; const online = () => { if (current) void refresh(current, version); }; window.addEventListener('online', online); const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => { sawAuth = true; setTimeout(() => { if (live) activate(session); }, 0); }); supabase.auth.getSession().then(({ data }) => { if (live && !sawAuth) activate(data.session); }).catch(() => { if (live && !sawAuth) activate(null); }); return () => { live = false; ++version; subscription.unsubscribe(); window.removeEventListener('online', online); }; }, []);
+  const { items: tasks, ownerId } = useOwnedData('tasks')
+  const completions = useOwnedData('completions')
+  const history = toHistory(completions.items)
+  const user = ownerId ? { id: ownerId } : null
+  const [aiModalOpen, setAiModalOpen] = useState(false)
+  const toggleCompletion = (taskId, date) => {
+    const id = JSON.stringify([date, taskId])
+    const before = dataEngine.read('completions', ownerId).find(item => item.id === id)
+    const done = !before?.done
+    return completions.change({ id, date, taskId, done }) && done
+  }
   // FIX: Added redirectTo so local testing keeps you on localhost without overriding your live site
   const handleGoogleLogin = async () => {
     await supabase.auth.signInWithOAuth({
@@ -34,7 +46,7 @@ export default function Dashboard() {
           <NeuralCapture />
         </div>
         <div className="h-full">
-          <DailyAgenda tasks={tasks} history={history} setHistory={setHistory} />
+          <DailyAgenda tasks={tasks} history={history} onToggle={toggleCompletion} />
         </div>
       </div>
 

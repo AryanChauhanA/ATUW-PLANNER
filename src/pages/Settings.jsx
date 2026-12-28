@@ -5,6 +5,7 @@ import AppearanceSettings from '../components/settings/AppearanceSettings'
 import WorkflowPreferences from '../components/settings/WorkflowPreferences'
 import FocusAlertsSettings from '../components/settings/FocusAlertsSettings'
 import DangerZone from '../components/settings/DangerZone'
+import DataRecovery from '../components/settings/DataRecovery'
 
 export default function Settings() {
   return (
@@ -37,6 +38,7 @@ export default function Settings() {
         </div>
 
         {/* FULL WIDTH BOTTOM SECTION */}
+        <DataRecovery />
         <DangerZone />
 
         {/* Minimal Footer */}
