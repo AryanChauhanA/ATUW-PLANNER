@@ -2,12 +2,15 @@
 // voluntary cooperation; they never steal or release another document's lock.
 export function createWriterLease(locks, onChange = () => {}, {
   channel, intent, secure = true, beforeYield = async () => {}, reload = async () => {},
-  timeoutMs = 15000, uuid = () => globalThis.crypto?.randomUUID?.() || String(Math.random()),
+  timeoutMs = 15000, uuid = () => globalThis.crypto?.randomUUID?.() || String(Math.random()), start,
 } = {}) {
   const tabId = uuid()
   let owner, release, controller, active, expiry, pending, yielding
   let held = false, requesting = false, disposed = false
   let generation = 0, attempt = 0, phase = 'waiting', error = null, newest = 0
+  let ready = !start
+  let navigating = false
+  if (start) void start.then(() => { ready = true; queue() }).catch(() => { error = 'Tab identity could not be initialized safely. Reload this tab.'; notify() })
   const scope = id => id ? 'user:' + id : 'guest'
   const isWritable = id => !disposed && owner === id && held && phase === 'editable'
   const supported = () => secure && typeof locks?.request === 'function'
@@ -78,7 +81,7 @@ export function createWriterLease(locks, onChange = () => {}, {
   }
 
   function queue() {
-    if (!supported() || disposed || owner === undefined || held || requesting || phase === 'load-error') return
+    if (navigating || !ready || !supported() || disposed || owner === undefined || held || requesting || phase === 'load-error') return
     if (active && active.target !== tabId) return
     const run = generation, round = ++attempt
     controller = new AbortController()
@@ -92,8 +95,8 @@ export function createWriterLease(locks, onChange = () => {}, {
       const released = new Promise(resolve => { release = resolve })
       notify()
       try {
-        await reload(owner)
-        if (!current(run) || !held) return
+        const loaded = await Promise.race([Promise.resolve(reload(owner)).then(() => true), released.then(() => false)])
+        if (!loaded || !current(run) || !held) return
         if (active && active.target !== tabId) void yieldWriter()
         else if (phase === 'loading') {
           phase = 'editable'
@@ -136,7 +139,7 @@ export function createWriterLease(locks, onChange = () => {}, {
 
   const receive = event => {
     const message = event.data
-    if (disposed || !message || message.from === tabId || owner === undefined || message.scope !== scope(owner)) return
+    if (navigating || disposed || !message || message.from === tabId || owner === undefined || message.scope !== scope(owner)) return
     if (message.type === 'request') {
       if (!supported() || !liveIntent(message) || message.expires <= Date.now() || message.started < newest) return
       if (active?.target === tabId && active.id !== message.id) return
@@ -176,6 +179,7 @@ export function createWriterLease(locks, onChange = () => {}, {
   }
 
   async function requestHandoff(id) {
+    if (navigating) return { ok: false, error: 'This page is resuming. Reload it before requesting editing.' }
     if (disposed || id !== owner || id === undefined) return { ok: false, error: 'Workspace changed. Try again.' }
     if (!supported() || !channel || !intent) return { ok: false, error: 'Safe handoff is not supported by this browser or connection.' }
     if (isWritable(id)) return { ok: true }
@@ -193,6 +197,9 @@ export function createWriterLease(locks, onChange = () => {}, {
       error = null
       const clientId = locks.query ? (await locks.query()).held.find(lock => lock.name === 'atuw-handoff:' + scope(id))?.clientId : undefined
       if (!current(run) || owner !== id) return { ok: false, error: 'Workspace changed. Try again.' }
+      // The queued native writer may be granted during arbitration/query. Never
+      // overwrite its loading/editable phase with a request to hand off to itself.
+      if (held) return isWritable(id) ? { ok: true } : { ok: false, error: 'This tab is still loading current workspace data. Wait for it to finish.' }
       const transfer = { id: uuid(), target: tabId, scope: scope(id), clientId, started: Date.now(), expires: Date.now() + timeoutMs }
       try { intent.set(transfer.scope, transfer) } catch {
         error = 'The handoff request could not be saved safely. Check browser storage and retry; the writer has not been changed.'
@@ -225,6 +232,17 @@ export function createWriterLease(locks, onChange = () => {}, {
 
   return {
     activate, isWritable, requestHandoff,
+    suspendNavigation() {
+      navigating = true
+      generation++
+      if (active?.target === tabId) post('cancelled')
+      finish({ ok: false, error: 'This page is navigating. Return to it to request editing.' })
+      clearTransfer(); stopWait()
+      held = false; phase = 'waiting'; yielding = undefined
+      release?.(); release = undefined
+      notify()
+    },
+    resumeNavigation() { navigating = false; queue() },
     status(id) {
       const reason = !secure ? 'insecure' : !locks?.request ? 'unsupported' : phase === 'loading' ? 'loading' : phase === 'yielding' ? 'yielding' : phase === 'yield-error' || phase === 'load-error' ? 'error' : 'other-tab'
       return { reason, error, communication: !!channel && !!intent, requesting: !!pending, canRequest: owner === id && supported() && !!channel && !!intent && !isWritable(id) && !pending && reason === 'other-tab' && (!active || active.target === tabId) }

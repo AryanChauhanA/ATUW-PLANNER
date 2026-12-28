@@ -4,6 +4,8 @@ Updated 2026-12-29 on `assisted/minor-fix`. Guest verification started from
 `5edee9a`; the cooperative handoff follow-up starts from `114266b`.
 The themed confirmation/expiry follow-up starts from `3c1137e`, retaining the
 existing uncommitted legacy-recovery visibility work.
+The recovery-counts, refresh-return, persistent-Notes and greeting follow-up starts
+from clean commit `92606b6`; the changes described below remain under review.
 
 Implementation milestones in README do not waive the pre-merge safety gates below.
 Real Google login, authenticated browser integration and live Supabase policy
@@ -28,8 +30,9 @@ local-write failures affect only these isolated test pages.
 - [x] Second-tab task/note/completion writes are rejected without changing stored data.
 - [x] Reader tabs receive the writer's latest persisted title/content.
 - [x] An already-active reader becomes writable automatically when the writer closes,
-  without reloading, polling or another focus event. Observed handoff was about 80 ms;
-  the regression allows 3.5 seconds. The same document retains fresh data and saves edits.
+  without reloading, polling or another focus event. The regression allows 3.5
+  seconds, including the current navigation-return grace of up to 1.5 seconds.
+  The same document retains fresh data and saves edits.
 - [x] Task, branch and hub deletions remain deleted after reload.
 - [x] No guest-import dialog, authentication requests or uncaught browser errors.
 - [x] Confirmed the offline cold-navigation limitation: no service worker is registered,
@@ -124,7 +127,7 @@ responses from targets intentionally closed by the harness are excluded from
 application errors; invalid interception IDs for canceled requests are retained
 as separate diagnostics. Simultaneous requests dispatch both real button handlers
 without racing two foreground pointer movements. These changes address test timing/teardown
-failures; no writer-lock implementation was changed in this follow-up.
+failures at that checkpoint. The current writer-lifecycle changes are described below.
 
 ## Ownership diagnostics, themed handoff and dated conflicts
 
@@ -132,16 +135,13 @@ failures; no writer-lock implementation was changed in this follow-up.
   scenarios each, followed by writer-reload and confirmed-handoff controls.
   Traces record document/navigation IDs, actual button clicks, native writer
   acquisition/release, client IDs, native owner snapshots and collection writes.
-  Each diagnostic launch recorded 34 writes, 14 writer grants and 25 navigations.
-  Four passing diagnostic launches (one before and three after the themed handoff
-  change) covered 40 blocked edit/navigation replays, 136 writes, 56 writer grants
-  and 100 navigations in total, plus the legitimate-transfer controls.
+  Checkpoint diagnostic launches covered 40 blocked edit/navigation replays before
+  the refresh-return follow-up. Current traces also cover same-tab refresh priority.
   Every recorded write held the native writer lock; native grant snapshots in
   the expanded instrumentation show exactly one owner. Blocked edits never save.
-- [x] Reproduced the initially-read-only-then-saved symptom through legitimate
-  transfer: a writer reload releases its lock to a queued reader, and confirmed
-  cooperative handoff does the same without closing either tab. Diagnostics
-  verify the reader's native ownership before allowing the test's successful edit.
+- [x] Confirmed explicit cooperative handoff transfers editing without closing
+  either tab. The refreshed writer now regains editing through the scoped return
+  protocol below. Diagnostics verify the actual native owner before successful edits.
 - [x] Confirmed a flaw in the former test harness: it accepted every native
   confirmation, and its broad `includes('read-only')` alert assertion also matched
   the handoff warning's phrase "become read-only". It could therefore silently
@@ -179,12 +179,75 @@ what initiated that historical event or guarantee every browser lifecycle. These
 diagnostics remain in the regression suite. All records were disposable and the
 SDK stayed genuinely signed out; no real browser profile or cloud data was used.
 
+## Recovery counts, refresh return, Notes state and greeting names
+
+- [x] **Recover older data** shows the eligible, unimported task and note counts
+  using the same labels as guest import. Counts update after a partial copy.
+  Recovery visibility, source preservation, ledger-based duplicate prevention and
+  the existing guest task/note import flow are unchanged. Cancellation/counts and
+  a 390 x 844 dialog are covered by isolated UI/browser tests.
+- [x] The writable tab records a scoped, epoch-bound navigation return ticket in
+  its own session storage and shared coordination storage. A native per-tab
+  identity lock prevents a live duplicated tab from inheriting return rights.
+  A replacement waits up to 1.5 seconds while read-only for a quick refresh; after
+  that it may edit normally. A matching returning tab requests the existing
+  cooperative handoff, drains/preserves pending work and reloads current storage
+  before editing. Tickets expire after five minutes. Explicit user handoff wins
+  over return priority; focus and token refresh cannot create or repeat a return.
+  A regression forces the native grant to occur during asynchronous handoff
+  arbitration: the request rechecks ownership rather than stranding its own
+  fresh-state load in a waiting phase.
+- [x] Real desktop/mobile-sized Chromium refresh checks keep the original tab
+  editable and preserve pending note records/outboxes. Genuine close still
+  transfers automatically (allowing the bounded return grace). A local navigation
+  stop, full-document return and an actual cached-document history return recover
+  the preferred tab with the replacement's latest edits. A frozen replacement
+  retains its native lock; automatic return times out and never bypasses it.
+- [x] Departure closes the edit gate, invalidates old operation tickets, aborts
+  cancellable requests, retry backoff and queued data-lock requests, and releases
+  native writer/identity ownership even if a fresh-state load is pending. Durable
+  records, outboxes, tombstones and reset markers are preserved. Returning cached
+  documents hide the former account until the actual SDK session is revalidated.
+  Concurrent auth changes cause bounded revalidation; stale, failed or timed-out
+  restoration stays closed and offers Reload. Unit cases cover A -> B/guest,
+  delayed/non-abortable responses, interrupted reset and a safe reset retry.
+- [x] Neural Notes stays mounted across Dashboard, Schedule, Notes and Settings
+  routes under an account-keyed provider. Desktop/mobile browser tests preserve
+  the open hub/branch, offline content, editor DOM, cursor/selection, scroll,
+  focus mode and an unsubmitted new-branch name. Hidden editors are inaccessible
+  on other routes. Account changes/unresolved sessions remount the entire state
+  tree; failed deletes no longer clear the selected location. The mobile read-only
+  banner sits above bottom navigation, leaving the first Notes card reachable.
+- [x] Greetings prefer saved account `displayName`, then an explicitly accepted
+  account `carriedGuestName`, then the current authenticated Google metadata name.
+  Unknown account settings do not trigger an early name-entry prompt. Guest name
+  entry and Settings rename still use the original `displayName` setting.
+- [x] As explicitly chosen for this follow-up, clicking Google sign-in with a
+  guest-chosen name prepares a per-tab, expiring intent, not a copy. After account
+  initialization, **Use my guest name for this account?** shows that name and the
+  destination account. Accept saves only that account's carried name; Cancel
+  keeps the account/Google fallback. Existing custom/carried names suppress the
+  offer. The name dialog waits behind any task/note import prompt, without changing
+  that import. Ordinary session restoration never infers consent from shared
+  guest storage. Account changes, resets and stale offers cannot carry into B.
+
+Limits: return priority needs working Web Locks, messaging and coordination storage;
+missing/expired tickets or an unresponsive writer fall back to safe manual recovery.
+Notes route/editor drafts are in memory, not a new durable draft backup: full reload,
+account change or privacy suspension during full-document navigation resets that UI
+state, while successfully saved content/outboxes survive. A non-abortable in-flight
+operation retains its data lock until settled; no lock is forcibly released to
+make a new writer editable. Unknown server outcomes and cross-device fencing remain
+the existing pre-merge limitations below. Actual Google login/re-login/redirect and
+authenticated account switching are modeled in unit tests, not simulated in the
+browser or verified against real accounts. Browser navigation tests stay signed out.
+
 Validation results for the current working tree:
 
 | Command | Result |
 | --- | --- |
-| `npm test` | 134 passed; includes confirmation/cancellation, account/reset safety, legacy visibility, import/streak preservation, sync, handoff, expiry and dated conflicts |
-| `npm run test:browser:guest` | Final uninterrupted expanded run: 41 checks passed in five parent tests (46 TAP tests), Chrome 159. Focused themed handoff/overnight run also passed all 11 TAP tests |
+| `npm test` | 174 passed, including return/navigation cancellation, cached-session safety, greeting consent/precedence, recovery counts and account-key isolation |
+| `npm run test:browser:guest` | Final uninterrupted run: 50 checks passed in six parent tests (56 TAP tests), Chrome 159; includes actual cached-document restoration. Focused follow-up and legacy guest runs also passed |
 | New-file and handoff/browser ESLint | Passed |
 | `npm run lint` | Three pre-existing errors: BranchEditor unused prop, TaskModal existing state-in-effect, ThemeContext mixed exports. TaskModal's conflict changes do not alter its existing initialization effect |
 | `npm run build` | Passed; existing >500 kB bundle warning remains |
@@ -203,12 +266,16 @@ is established by signed-out browser tests or existing in-memory mocks.
 - [ ] **Real authentication:** Google OAuth for new and returning users, redirect
   handling, reload/session restoration, sign-out, token refresh and session expiry.
   Confirm auth failure never becomes an unintended guest reset/import.
+  Verify preferred-tab return through real Google redirects/re-login, long redirects
+  exceeding the five-minute ticket, stale cached sessions and restoration failures.
 - [ ] **Account isolation:** switch guest → A → B → guest with tasks, notes,
   completions/streaks, snapshots and preferences. Exercise delayed requests,
   pending uploads/deletes, open editors/dialogs, multiple tabs and reloads. Prove
   no stale response, restoration or upload crosses ownership boundaries.
   Exercise cooperative handoff during authenticated uploads, reset and account
   changes; signed-out handoff results do not verify those real-auth transitions.
+  Verify Notes/draft remounting, custom/Google greeting precedence and the optional
+  guest-name confirmation across A/B/guest, including delayed profile loads and reset.
 - [ ] **Authenticated guest import:** verify the post-initialization prompt for
   new/returning users, account/count display, no automatic import, per-account/
   revision dismissals, returning with new guest content, manual import/recovery,

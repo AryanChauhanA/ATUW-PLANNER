@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { User, Cloud, LogOut } from 'lucide-react'
 import { useSettings } from '../../contexts/SettingsContext'
 import { supabase } from '../../lib/supabase'
+import { signInWithGoogle } from '../../utils/appData'
 
 export default function AccountSettings() {
   const { displayName, setDisplayName } = useSettings()
@@ -27,14 +28,6 @@ export default function AccountSettings() {
     return () => subscription.unsubscribe()
   }, [])
 
-  const handleGoogleLogin = async () => {
-    await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: window.location.origin
-      }
-    })
-  }
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
@@ -104,7 +97,7 @@ export default function AccountSettings() {
               <Cloud size={24} className="text-muted/50" />
               <p className="text-xs text-muted">Sign in to sync your schedule across devices and backup your streaks.</p>
               <button 
-                onClick={handleGoogleLogin}
+                onClick={signInWithGoogle}
                 className="flex items-center justify-center gap-2 px-5 py-2 bg-white text-black text-sm font-bold rounded-xl hover:bg-gray-200 transition-colors shadow-sm w-full"
               >
                 {/* Google G Logo SVG */}

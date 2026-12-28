@@ -4,7 +4,7 @@ import { transformWithOxc } from 'vite'
 let serial = 0
 // Transform JSX in memory and replace all app services before evaluating it.
 // No production client, browser, credentials, or emitted build files are involved.
-export async function component(path, mocks = {}) {
+export async function component(path, mocks = {}, exportName = 'default') {
   mocks = { ...mocks }
   const mockKey = `__guestImportUiMocks${++serial}`
   globalThis[mockKey] = mocks
@@ -19,6 +19,6 @@ export async function component(path, mocks = {}) {
   })
   const transformed = await transformWithOxc(source, path, { jsx: { runtime: 'automatic' } })
   const code = transformed.code.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')))
-  try { return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default }
+  try { return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`))[exportName] }
   finally { delete globalThis[mockKey] }
 }

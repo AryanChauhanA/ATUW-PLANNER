@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 
-export default function ConfirmationDialog({ title, description, confirmLabel, destructive = false, onConfirm, onCancel }) {
+export default function ConfirmationDialog({ title, description, confirmLabel, destructive = false, counts, onConfirm, onCancel }) {
   const titleId = useId(), descriptionId = useId()
   const dialog = useRef(null), cancel = useRef(null), inFlight = useRef(false), mounted = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -39,6 +39,10 @@ export default function ConfirmationDialog({ title, description, confirmLabel, d
         {destructive && <AlertTriangle size={22} aria-hidden="true" className="shrink-0" />}{title}
       </h2>
       <p id={descriptionId} className="text-sm text-muted whitespace-pre-line break-words">{description}</p>
+      {counts && <dl className="my-4 flex gap-6 text-sm">
+        <div><dt className="text-muted">Tasks eligible</dt><dd className="font-bold">{counts.tasks}</dd></div>
+        <div><dt className="text-muted">Notes eligible</dt><dd className="font-bold">{counts.notes}</dd></div>
+      </dl>}
       {error && <p role="alert" className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{error}</p>}
       <div className="mt-6 flex flex-col-reverse sm:flex-row gap-3">
         <button ref={cancel} type="button" disabled={busy} onClick={cancelAction} className="flex-1 min-h-11 rounded-xl border border-border px-4 py-3 disabled:opacity-60">Cancel</button>

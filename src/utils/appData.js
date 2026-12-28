@@ -2,6 +2,12 @@ import { supabase } from '../lib/supabase'
 import { createDataEngine } from './dataEngine.js'
 import { createWriterLease } from './writerLease.js'
 import { createGuestImportPrompt } from './guestImportPrompt.js'
+import { createReloadReturn } from './reloadReturn.js'
+import { createGuestNameCarry } from './guestNameCarry.js'
+import { createNavigationLifecycle } from './navigationLifecycle.js'
+
+const reloadReturn = createReloadReturn({ locks: navigator.locks, storage: localStorage, session: sessionStorage,
+  getEpoch: id => dataEngine.getEpoch(id) })
 
 let handoffChannel
 try {
@@ -9,8 +15,9 @@ try {
 } catch { /* Automatic lock handoff remains available when messaging is blocked. */ }
 const writer = createWriterLease(navigator.locks, () => {
   dataEngine.notifyExternal()
-  if (writer.isWritable(dataEngine.getOwner())) refresh()
+  if (writer.isWritable(dataEngine.getOwner())) { reloadReturn.complete(dataEngine.getOwner()); refresh() }
 }, {
+  start: reloadReturn.ready,
   secure: window.isSecureContext,
   channel: handoffChannel,
   intent: {
@@ -19,7 +26,7 @@ const writer = createWriterLease(navigator.locks, () => {
     remove(scope, id) { if (JSON.parse(localStorage.getItem('atuw:handoff:' + scope) || 'null')?.id === id) localStorage.removeItem('atuw:handoff:' + scope) },
   },
   beforeYield: id => dataEngine.settleWorkspace(id),
-  reload: id => dataEngine.settleWorkspace(id),
+  reload: async id => { await reloadReturn.wait(id); await dataEngine.settleWorkspace(id) },
 })
 export const dataEngine = createDataEngine({
   client: supabase, storage: localStorage, locks: navigator.locks, writeAccess: writer.isWritable,
@@ -34,15 +41,32 @@ export const workspaceAccess = {
   status: id => writer.status(id),
   requestHandoff(id, auth, epoch) {
     if (dataEngine.getOwner() !== id || dataEngine.getAuthVersion() !== auth || dataEngine.getEpoch(id) !== epoch) return Promise.resolve({ ok: false, error: 'Workspace changed. Try again.' })
+    reloadReturn.cancel(id, true) // An explicit user handoff supersedes navigation priority.
     return writer.requestHandoff(id)
   },
 }
 export const guestImportPrompt = createGuestImportPrompt(dataEngine, sessionStorage)
-const activate = session => {
+export const guestNameCarry = createGuestNameCarry(dataEngine, sessionStorage)
+export async function signInWithGoogle() {
+  let nameIntent
+  try { nameIntent = guestNameCarry.prepare() } catch { guestNameCarry.cancel() }
+  try {
+    const result = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
+    if (result.error && nameIntent) guestNameCarry.cancel(nameIntent)
+    return result
+  } catch (error) { if (nameIntent) guestNameCarry.cancel(nameIntent); throw error }
+}
+const activate = (session, deferReturn = false) => {
+  if (navigationLifecycle.paused()) { navigationLifecycle.authChanged(); return }
   const id = session?.user?.id || null
+  const previous = dataEngine.getOwner()
+  if (previous !== undefined && previous !== id) reloadReturn.abandon()
   dataEngine.setOwner(id, session?.user)
   writer.activate(id)
+  if (!deferReturn) void reloadReturn.claim(id, () => writer.requestHandoff(id))
 }
+export const navigationLifecycle = createNavigationLifecycle({ engine: dataEngine, writer, returns: reloadReturn,
+  getSession: () => supabase.auth.getSession(), activate })
 
 // Invalidate ownership synchronously. Never await Supabase inside its auth callback.
 let sawAuth = false
@@ -64,6 +88,8 @@ const refresh = () => {
 }
 window.addEventListener('online', refresh)
 window.addEventListener('focus', refresh)
+window.addEventListener('pagehide', navigationLifecycle.depart)
+window.addEventListener('pageshow', navigationLifecycle.restore)
 const externalChange = event => {
   if (event.key?.startsWith('atuw:v2:')) dataEngine.notifyExternal()
 }
@@ -71,12 +97,17 @@ window.addEventListener('storage', externalChange)
 // Retry batches are bounded; no endlessly growing retry queue.
 const interval = setInterval(refresh, 30000)
 guestImportPrompt.start()
+guestNameCarry.start()
 if (import.meta.hot) import.meta.hot.dispose(() => {
   subscription.unsubscribe()
   guestImportPrompt.dispose()
+  guestNameCarry.dispose()
   writer.dispose()
+  reloadReturn.dispose()
   clearInterval(interval)
   window.removeEventListener('online', refresh)
   window.removeEventListener('focus', refresh)
+  window.removeEventListener('pagehide', navigationLifecycle.depart)
+  window.removeEventListener('pageshow', navigationLifecycle.restore)
   window.removeEventListener('storage', externalChange)
 })

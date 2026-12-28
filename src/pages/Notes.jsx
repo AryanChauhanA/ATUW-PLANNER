@@ -45,7 +45,7 @@ export default function Notes() {
   }
 
   const deleteNote = id => {
-    commitNotes(current => current.filter(note => note.id !== id && note.parentId !== id))
+    if (!commitNotes(current => current.filter(note => note.id !== id && note.parentId !== id))) return
     if (activeHubId === id) {
       setActiveHubId(null);
       setActiveBranchId(null)

@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
-import { supabase } from '../lib/supabase'
 import { useOwnedData } from '../hooks/useOwnedData'
 import { toHistory } from '../utils/dataModel'
-import { dataEngine } from '../utils/appData'
+import { dataEngine, signInWithGoogle } from '../utils/appData'
 
 import WelcomeHeader from '../components/dashboard/WelcomeHeader'
 import NowAndNext from '../components/dashboard/NowAndNext'
@@ -23,20 +22,13 @@ export default function Dashboard() {
     const done = !before?.done
     return completions.change({ id, date, taskId, done }) && done
   }
-  // FIX: Added redirectTo so local testing keeps you on localhost without overriding your live site
-  const handleGoogleLogin = async () => {
-    await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: window.location.origin }
-    })
-  }
 
   return (
     <div className="flex flex-col h-full max-w-[1200px] mx-auto overflow-y-auto custom-scrollbar pb-24 space-y-4 md:space-y-6 relative pt-4">
 
       <WelcomeHeader
         user={user}
-        onLogin={handleGoogleLogin}
+        onLogin={signInWithGoogle}
       />
 
       {/* Main Grid */}

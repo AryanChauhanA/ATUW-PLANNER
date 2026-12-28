@@ -70,7 +70,16 @@ export async function localGuestBrowser() {
   try {
     server = await createServer({
       configFile: false, envDir: false, logLevel: 'error', clearScreen: false,
-      plugins: [react(), tailwindcss()], cacheDir: join(temporary, 'vite-cache'),
+      plugins: [react(), tailwindcss(), {
+        name: 'isolated-navigation-stop',
+        configureServer(testServer) {
+          testServer.middlewares.use((request, response, next) => {
+            if (request.url?.split('?')[0] !== '/__test-away') return next()
+            response.writeHead(200, { 'Content-Type': 'text/html' })
+            response.end('<!doctype html><title>Isolated navigation stop</title><p>Disposable navigation stop; no application or authentication runs here.</p>')
+          })
+        },
+      }], cacheDir: join(temporary, 'vite-cache'),
       define: {
         'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('http://127.0.0.1:54321'),
         'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('isolated-signed-out-guest-tests'),
@@ -117,7 +126,7 @@ export async function localGuestBrowser() {
       const { sessionId } = await protocol.send('Target.attachToTarget', { targetId, flatten: true })
       const send = (method, params) => protocol.send(method, params, sessionId)
       protocol.on(sessionId, 'Page.frameNavigated', event => {
-        if (!event.frame.parentId) diagnostics.push({ targetId, type: 'navigation', url: event.frame.url })
+        if (!event.frame.parentId) diagnostics.push({ targetId, type: 'navigation', url: event.frame.url, navigationType: event.type })
       })
       if (options.diagnostics) {
         await send('Runtime.addBinding', { name: '__atuwDiagnostic' })
@@ -147,7 +156,7 @@ export async function localGuestBrowser() {
             if(this===localStorage && /^atuw:v2:guest:(tasks|notes|completions)$/.test(key)) trace('write',{key,held:[...held],items:JSON.parse(value).items});
             return result;
           };
-          addEventListener('pagehide',()=>trace('pagehide',{held:[...held]}));
+          addEventListener('pagehide',event=>trace('pagehide',{held:[...held],persisted:event.persisted}));
           addEventListener('click',event=>trace('click',{label:event.target.closest('button,a')?.textContent?.trim(),modal:!!document.querySelector('dialog[open]')}),true);
         }` })
       }
@@ -227,6 +236,8 @@ export async function localGuestBrowser() {
       const navigate = async destination => {
         await click(`Array.from(document.querySelectorAll('a')).find(node => node.getAttribute('href') === ${JSON.stringify(destination)} && node.getBoundingClientRect().width > 0)`)
         await wait(`location.pathname === ${JSON.stringify(destination)}`)
+        const landmarks = { '/': `document.querySelector('input[placeholder="Record a thought..."]')`, '/schedule': `document.querySelector('[data-hour="0"]')`, '/settings': `document.querySelector('input[placeholder="What should we call you?"]')`, '/notes': `Array.from(document.querySelectorAll('h1')).find(n=>n.textContent.trim()==='Neural Notes')` }
+        if (landmarks[destination]) await wait(`(${landmarks[destination]})?.getBoundingClientRect().width>0`, 'destination route has committed')
       }
       const api = {
         evaluate, wait, click, fill, navigate,
@@ -245,11 +256,13 @@ export async function localGuestBrowser() {
         button: label => click(`Array.from(document.querySelectorAll('button')).find(node => node.textContent.trim() === ${JSON.stringify(label)} && !node.disabled && node.getBoundingClientRect().width > 0)`),
         text: (text, tag = 'span') => click(`(() => { const node=Array.from(document.querySelectorAll(${JSON.stringify(tag)})).find(node => node.textContent.trim() === ${JSON.stringify(text)} && node.getBoundingClientRect().width > 0); return node?.closest('.cursor-pointer') || node; })()`),
         reload: async () => {
+          const wasWritable = await evaluate(`(async()=>{const {dataEngine}=await import('/src/utils/appData.js');const id=dataEngine.getOwner();return id!==undefined&&!dataEngine.status(id).readOnly})()`)
           const marker = await evaluate('window.__guestReloadMarker = crypto.randomUUID()')
           await send('Page.reload', { ignoreCache: true })
           await wait(`window.__guestReloadMarker !== ${JSON.stringify(marker)}`)
           await wait(`!!document.querySelector('a[href="/notes"]')`)
           await wait(`!document.body.innerText.includes('Loading account...')`)
+          if (wasWritable) await wait(`(async()=>{const {dataEngine}=await import('/src/utils/appData.js');const id=dataEngine.getOwner();return id!==undefined&&!dataEngine.status(id).readOnly})()`, 'refreshed writer has reloaded current data before editing', 10000)
         },
         offline: offline => send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }),
         load: destination => send('Page.navigate', { url: pageOrigin + destination }),

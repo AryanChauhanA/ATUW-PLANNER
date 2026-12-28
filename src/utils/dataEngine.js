@@ -18,6 +18,10 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
   const errors = new Map()
   const operations = new Map()
   const initializations = new Map()
+  const requests = new Set()
+  const navigationWaits = new Set()
+  const lockWaits = new Set()
+  let suspended = false
   const key = (name, id) => `atuw:v2:${scope(id)}:${name}`
   const controlKey = id => key('control', id)
   const parse = (entry, fallback) => {
@@ -49,12 +53,13 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
       }
     }
     // An empty envelope also prevents old scoped backups returning after reset.
-    if (writeAccess(id)) storage.setItem(key(name, id), JSON.stringify(state))
+    if (!suspended && writeAccess(id)) storage.setItem(key(name, id), JSON.stringify(state))
     return state
   }
 
   function check(id, ticket) {
     if (id === undefined || owner !== id || (ticket && ticket.auth !== authVersion)) throw new Error('Account changed; operation stopped.')
+    if (suspended) throw new Error('This workspace is paused while the page is navigating. Return to this page before editing.')
     if (!writeAccess(id)) throw new Error(writeError?.(id) || 'This workspace is read-only in this tab. Use Make this tab editable to request a safe handoff.')
     const state = control(id)
     if (state.reset || (ticket && ticket.epoch !== state.epoch)) throw new Error('Reset pending. Retry reset before editing or syncing this workspace.')
@@ -71,7 +76,14 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
   }
 
   const enqueue = (id, work) => {
-    const run = () => locks ? locks.request(`atuw-data:${scope(id)}`, work) : work()
+    const run = async () => {
+      if (suspended) throw new Error('This workspace is paused while the page is navigating.')
+      if (!locks) return work()
+      const controller = new AbortController()
+      lockWaits.add(controller)
+      try { return await locks.request(`atuw-data:${scope(id)}`, { signal: controller.signal }, work) }
+      finally { lockWaits.delete(controller) }
+    }
     const next = (queues.get(id) || Promise.resolve()).catch(() => {}).then(run)
     queues.set(id, next)
     next.finally(() => { if (queues.get(id) === next) queues.delete(id) }).catch(() => {})
@@ -82,21 +94,29 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
   async function request(makeRequest, id, ticket, guard = sessionCheck) {
     for (let attempt = 0; attempt < 3; attempt++) {
       await guard(id, ticket)
+      if (suspended) throw new Error('This workspace is paused while the page is navigating.')
       const controller = new AbortController()
+      requests.add(controller)
       const timer = setTimeout(() => controller.abort(), timeoutMs)
       let result
       try {
         let query = makeRequest()
         if (query.abortSignal) query = query.abortSignal(controller.signal)
         try { result = await query } catch (error) { result = { error } }
-      } finally { clearTimeout(timer) }
+      } finally { clearTimeout(timer); requests.delete(controller) }
       await guard(id, ticket)
       if (!result.error) return result.data
       const error = result.error
       const status = Number(result.status || error.status)
       const retryable = !status || status === 408 || status === 429 || status >= 500
       if (controller.signal.aborted || !retryable || attempt === 2) throw error
-      await sleep(250 * 2 ** attempt)
+      let cancel
+      try {
+        await Promise.race([sleep(250 * 2 ** attempt), new Promise((_, reject) => {
+          cancel = () => reject(new Error('This workspace is paused while the page is navigating.'))
+          navigationWaits.add(cancel)
+        })])
+      } finally { navigationWaits.delete(cancel) }
     }
   }
 
@@ -184,6 +204,10 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
         emit()
         return { ok: false, error }
       }
+    }).catch(error => {
+      errors.set(`${scope(id)}:${name}`, error.message || String(error))
+      emit()
+      return { ok: false, error }
     })
     operations.set(operationKey, operation)
     operation.finally(() => operations.delete(operationKey)).catch(() => {})
@@ -329,6 +353,7 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
   }
 
   async function reset(id, onlyTasks = false) {
+    if (suspended) throw new Error('This workspace is paused while the page is navigating.')
     if (id === undefined || owner !== id) throw new Error('Account changed; operation stopped.')
     if (!writeAccess(id)) throw new Error('Reset must run in the writable tab for this workspace.')
     const previous = control(id)
@@ -391,13 +416,27 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
     sync: (name, id) => operate(name, id, 'sync'),
     refresh: (name, id) => operate(name, id, 'refresh'),
     setOwner(id, identity) {
-      const destination = id ? { id, email: identity?.email || id } : null
-      const changed = owner !== id || account?.email !== destination?.email
+      const metadata = identity?.user_metadata
+      const name = [metadata?.full_name, metadata?.name].find(value => typeof value === 'string' && value.trim())?.trim() || ''
+      const destination = id ? { id, email: identity?.email || id, name } : null
+      const changed = owner !== id || account?.email !== destination?.email || account?.name !== destination?.name
       if (owner !== id) { owner = id; authVersion++; initialized = null }
       account = destination
       if (changed) emit()
     },
     getOwner: () => owner,
+    suspendNavigation() {
+      suspended = true
+      authVersion++ // Invalidate stale responses, editor callbacks and reset guards.
+      initialized = null
+      requests.forEach(controller => controller.abort())
+      lockWaits.forEach(controller => controller.abort())
+      navigationWaits.forEach(cancel => cancel())
+      emit()
+    },
+    resumeNavigation() { suspended = false; emit() },
+    getAccountName: () => account?.name || '',
+    getAccountEmail: () => account?.email || '',
     getAuthVersion: () => authVersion,
     getEpoch: id => control(id).epoch,
     getVersion: () => version,

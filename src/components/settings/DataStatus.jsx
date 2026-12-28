@@ -43,7 +43,7 @@ function WorkspaceStatus({ owner, status, access }) {
     'error': 'Editing remains paused because a safe transfer could not finish.',
     'other-tab': 'Another tab owns editing. You can request editing here without closing either tab.',
   }
-  return <div role="status" aria-label="Workspace editing status" className="fixed top-2 md:top-auto md:bottom-2 left-2 right-2 z-[110] max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-surface p-3 text-sm text-primary shadow-xl">
+  return <div role="status" aria-label="Workspace editing status" className="fixed bottom-28 md:bottom-2 left-2 right-2 z-[110] max-h-[50vh] overflow-y-auto rounded-xl border border-border bg-surface p-3 text-sm text-primary shadow-xl">
     <p>{status.readOnly ? `This workspace is read-only in this tab. ${access.requesting && access.reason === 'other-tab' ? 'Waiting for a safe handoff. Editing stays paused until current data has loaded.' : messages[access.reason]}` : status.reset ? 'Reset incomplete. This workspace is paused; retry reset in Settings.' : 'Cloud sync is unavailable. Your changes remain saved on this device and will retry.'}</p>
     {(requestError || access.error) && <p role="alert" className="mt-2">{requestError || access.error}</p>}
     {status.readOnly && access.reason === 'other-tab' && <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-3">

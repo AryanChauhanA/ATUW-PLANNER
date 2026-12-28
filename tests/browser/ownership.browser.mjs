@@ -54,7 +54,7 @@ test('repeated guest ownership diagnostics: blocked edits and legitimate transfe
     assert.equal(browser.diagnostics.some(event => event.type === 'write' && event.items.some(item => item.title === `Blocked task ${round}` || item.title === `Blocked note ${round}`)), false)
   })
 
-  await suite.test('writer reload releases its native lock; an initially read-only tab legitimately becomes writer', async t => {
+  await suite.test('writer refresh cooperatively regains ownership while the other tab stays read-only', async t => {
     const contextId = await browser.context()
     const writer = await browser.page('/schedule', { contextId, diagnostics: true, initScript: fixture })
     const reader = await browser.page('/schedule', { contextId, diagnostics: true })
@@ -62,14 +62,14 @@ test('repeated guest ownership diagnostics: blocked edits and legitimate transfe
     await reader.wait(readOnly)
     const before = await verifyOwner(writer, reader)
     await writer.reload()
-    await reader.wait(editable)
-    await writer.wait(readOnly)
-    const after = await verifyOwner(writer, reader, 'reader')
+    await writer.wait(editable)
+    await reader.wait(readOnly)
+    const after = await verifyOwner(writer, reader)
     assert.equal(after.reader, before.reader)
-    await reader.text(title)
-    await reader.fill('input[placeholder="Task Name"]', 'Saved after legitimate reload transfer')
-    await reader.button('Save')
-    assert.equal((await reader.stored('tasks'))[0].title, 'Saved after legitimate reload transfer')
+    await writer.text(title)
+    await writer.fill('input[placeholder="Task Name"]', 'Saved after writer refresh')
+    await writer.button('Save')
+    assert.equal((await writer.stored('tasks'))[0].title, 'Saved after writer refresh')
     assert.ok(browser.diagnostics.some(event => event.type === 'navigation' && event.url.endsWith('/schedule')))
   })
 

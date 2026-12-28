@@ -6,7 +6,8 @@ import { useSettings } from '../../contexts/SettingsContext'
 // Notice the new 'user' prop and renamed 'onLogin' prop to match Dashboard
 export default function WelcomeHeader({ user, onLogin }) {
   const [time, setTime] = useState(new Date())
-  const { displayName: name, setDisplayName: setName } = useSettings()
+  const { displayName, greetingName, nameReady = true, setDisplayName: setName } = useSettings()
+  const name = greetingName ?? displayName
   const [inputName, setInputName] = useState('')
 
   useEffect(() => {
@@ -55,7 +56,7 @@ export default function WelcomeHeader({ user, onLogin }) {
         </a>
 
         <div>
-          {!name ? (
+          {!name && user && !nameReady ? <div><h1 className="text-xl font-extrabold text-primary">Welcome.</h1><p className="text-sm text-muted">Loading your profile...</p></div> : !name ? (
             <form onSubmit={handleSaveName} className="flex flex-col gap-2">
               <h1 className="text-xl font-extrabold text-primary">Welcome.</h1>
               <input 

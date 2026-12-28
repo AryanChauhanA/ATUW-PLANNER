@@ -55,6 +55,6 @@ export default function DataRecovery() {
     {status.reset && <p role="alert" className="text-red-500">A reset is incomplete. Editing and synchronization are paused for this workspace. Retry Factory Reset Data below.</p>}
     {status.errors.length > 0 && <p role="status" className="text-sm text-muted">Some changes are saved on this device but could not sync. Reconnect to retry. {status.errors[0]}</p>}
     {message && <p role="status" className="text-sm text-muted">{message}</p>}
-    {confirmation && <ConfirmationDialog title="Recover older data" description={confirmation.description} confirmLabel="Recover older data" onConfirm={confirmRecovery} onCancel={() => setConfirmation(null)} />}
+    {confirmation && <ConfirmationDialog title="Recover older data" description={confirmation.description} counts={olderData || { tasks: 0, notes: 0 }} confirmLabel="Recover older data" onConfirm={confirmRecovery} onCancel={() => setConfirmation(null)} />}
   </div>
 }
