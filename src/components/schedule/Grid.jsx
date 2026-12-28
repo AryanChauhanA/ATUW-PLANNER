@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { taskSegmentsForWeek, isOneTimeExpired } from '../../utils/taskTime'
 
 export default function Grid({ tasks, onSlotClick, onTaskClick, isFullView, targetHour, targetDay, startOfWeek, timeFormat }) {
   const [now, setNow] = useState(new Date())
@@ -60,49 +61,8 @@ export default function Grid({ tasks, onSlotClick, onTaskClick, isFullView, targ
     
   const currentHour = now.getHours()
 
-  // --- HYBRID TASK ENGINE: Map this week's exact dates ---
-  const currentWeekDates = {}
-  const startOfWeekDate = new Date(now)
-  startOfWeekDate.setHours(0,0,0,0)
-  startOfWeekDate.setDate(now.getDate() - currentDayIndex) 
-
-  days.forEach((dayStr, idx) => {
-    const d = new Date(startOfWeekDate)
-    d.setDate(startOfWeekDate.getDate() + idx)
-    currentWeekDates[dayStr] = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  })
-  
-  // --- EXPIRED LOGIC: Check if a One-Time task is in the past ---
-  const checkIsExpired = (task) => {
-    if (task.isRoutine !== false) return false
-    const start = new Date(`${task.targetDate}T00:00:00`)
-    start.setHours(Number(task.hour), 0, 0, 0)
-    return Number.isFinite(start.getTime()) && start.getTime() + Number(task.duration) * 60000 <= now.getTime()
-  }
-  const taskSegments = tasks.flatMap(task => {
-    const firstDay = days.indexOf(task.day)
-    const target = new Date(`${task.targetDate}T00:00:00`)
-    const dayNumber = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
-    let offset = task.isRoutine === false && Number.isFinite(target.getTime()) ? Math.max(0, dayNumber(startOfWeekDate) - dayNumber(target)) : 0
-    let remaining = task.isRoutine === false ? Number(task.duration) : Math.min(Number(task.duration), 10080)
-    if (offset) remaining -= (24 - Number(task.hour)) * 60 + (offset - 1) * 1440
-    let hour = offset ? 0 : Number(task.hour)
-    const endOffset = offset + (task.isRoutine === false ? 7 : 8)
-    const segments = []
-    while (firstDay >= 0 && remaining > 0 && offset < endOffset) {
-      const duration = Math.min(remaining, (24 - hour) * 60)
-      if (!Number.isFinite(duration) || duration <= 0) break
-      const dayIndex = (firstDay + offset) % 7
-      const date = new Date(`${task.targetDate}T00:00:00`)
-      date.setDate(date.getDate() + offset)
-      const segmentDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-      if (task.isRoutine !== false || segmentDate === currentWeekDates[days[dayIndex]]) segments.push({ task, dayIndex, hour, duration, segment: offset })
-      remaining -= duration
-      hour = 0
-      offset += 1
-    }
-    return segments
-  })
+  const checkIsExpired = task => isOneTimeExpired(task, now)
+  const taskSegments = taskSegmentsForWeek(tasks, now, startOfWeek)
 
   const getTaskTop = (hour) => isFullView ? `${(hour / 24) * 100}%` : `${hour * 60}px`
   const getTaskHeight = (duration) => isFullView ? `${(duration / 1440) * 100}%` : `${duration}px`

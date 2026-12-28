@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useSettings } from '../../contexts/SettingsContext'
 import { playCreate } from '../../utils/audio'
+import { findTaskConflict } from '../../utils/taskConflict'
 
 export default function TaskModal({ isOpen, onClose, onSave, onDelete, selectedSlot, editingTask, tasks, defaultDuration }) {
   const [title, setTitle] = useState('')
@@ -111,22 +112,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, selectedS
       return
     }
 
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-    const dateStart = (date, hour) => { const d = new Date(`${date}T00:00:00`); d.setHours(hour, 0, 0, 0); return d.getTime() / 60000 }
-    const weekStart = (day, hour) => days.indexOf(day) * 1440 + Number(hour) * 60
     const newDate = isRoutine ? null : (editingTask?.targetDate || calculateTargetDate(selectedSlot.day))
-    const newStart = weekStart(selectedSlot.day, selectedSlot.hour)
-    const newEnd = newStart + finalDuration
-    const conflict = tasks.find(t => {
-      if (editingTask && t.id === editingTask.id) return false
-      const oneTime = t.isRoutine === false
-      const tAbsolute = oneTime ? dateStart(t.targetDate, t.hour) : NaN
-      if (oneTime && !Number.isFinite(tAbsolute)) return false
-      if (isRoutine && oneTime && tAbsolute + Number(t.duration) <= Date.now() / 60000) return false
-      if (!isRoutine && oneTime) { const start = dateStart(newDate, selectedSlot.hour); return start < tAbsolute + Number(t.duration) && start + finalDuration > tAbsolute }
-      const tStart = weekStart(t.day, t.hour)
-      return [-10080, 0, 10080].some(offset => newStart < tStart + offset + Number(t.duration) && newEnd > tStart + offset)
-    })
+    const conflict = findTaskConflict(tasks, { day: selectedSlot.day, hour: selectedSlot.hour, duration: finalDuration, isRoutine, targetDate: newDate }, editingTask?.id)
 
     if (conflict) {
       setError(`Time conflict detected with "${conflict.title}".`)
@@ -145,7 +132,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, selectedS
       duration: finalDuration,
       category: finalCategory || 'Other',
       isRoutine,
-      targetDate: isRoutine ? null : (editingTask && editingTask.targetDate ? editingTask.targetDate : calculateTargetDate(selectedSlot.day))
+      targetDate: newDate
     })
   }
 

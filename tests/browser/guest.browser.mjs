@@ -5,7 +5,7 @@ import { localGuestBrowser } from './browserHarness.mjs'
 test('signed-out guest browser integration', { timeout: 120000 }, async suite => {
   const browser = await localGuestBrowser()
   suite.after(browser.cleanup)
-  const first = await browser.page()
+  const first = await browser.page('/', { diagnostics: true })
   console.log(`Isolated browser: ${browser.browserVersion.product}; local origin: ${browser.origin}`)
   await first.wait(`!document.body.innerText.includes('read-only in this tab')`, 'first tab becomes writable')
   await suite.test('actual signed-out SDK session; no guest import dialog or authentication traffic', async () => {
@@ -98,7 +98,7 @@ test('signed-out guest browser integration', { timeout: 120000 }, async suite =>
   })
   let second
   await suite.test('second tab is read-only and receives the first tab’s latest persisted data', async () => {
-    second = await browser.page('/notes')
+    second = await browser.page('/notes', { diagnostics: true })
     await second.wait(`document.body.innerText.includes('read-only in this tab')`)
     await second.text('Edited browser hub', 'h3')
     await second.fill('input[placeholder="Hub Title..."]', 'Blocked overwrite')
@@ -112,7 +112,7 @@ test('signed-out guest browser integration', { timeout: 120000 }, async suite =>
     await second.text('Edited guest task')
     await second.fill('input[placeholder="Task Name"]', 'Blocked task overwrite')
     await second.button('Save')
-    assert.equal((await second.stored('tasks'))[0].title, 'Edited guest task')
+    assert.equal((await second.stored('tasks'))[0].title, 'Edited guest task', JSON.stringify({ first: await first.diagnostics(), second: await second.diagnostics(), trace: browser.diagnostics }))
     assert.ok(await second.evaluate(`!!document.querySelector('input[placeholder="Task Name"]')`))
     await second.button('Cancel')
     await second.navigate('/notes')
@@ -153,7 +153,8 @@ test('signed-out guest browser integration', { timeout: 120000 }, async suite =>
   await suite.test('no real cloud requests, sign-in, or uncaught browser errors occurred', async () => {
     assert.deepEqual(browser.blocked, [])
     assert.deepEqual(browser.errors, [])
-    assert.ok(browser.alerts.every(message => message.includes('read-only')), browser.alerts.join('\n'))
+    assert.ok(browser.alerts.every(message => message.startsWith('This workspace is read-only in this tab.')), browser.alerts.join('\n'))
+    assert.deepEqual(browser.diagnostics.filter(event => event.type === 'write' && !event.held.includes('atuw-writer:guest')), [])
   })
   await suite.test('offline hard reload remains a documented non-PWA limitation; saved guest data survives reconnect', async () => {
     assert.equal(await second.evaluate(`(async () => (await navigator.serviceWorker.getRegistrations()).length)()`), 0)

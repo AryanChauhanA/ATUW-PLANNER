@@ -48,7 +48,7 @@ export async function localGuestBrowser() {
   const root = resolve(tmpdir())
   const temporary = await mkdtemp(join(root, 'atuw-guest-browser-'))
   let server, chrome, protocol
-  const errors = [], alerts = [], blocked = []
+  const errors = [], alerts = [], blocked = [], cancelledInterceptions = [], diagnostics = []
   const cleanup = async () => {
     if (protocol) await protocol.send('Browser.close').catch(() => {})
     protocol?.socket.close()
@@ -116,12 +116,49 @@ export async function localGuestBrowser() {
       const { targetId } = await protocol.send('Target.createTarget', { url: 'about:blank', browserContextId: options.contextId || browserContextId })
       const { sessionId } = await protocol.send('Target.attachToTarget', { targetId, flatten: true })
       const send = (method, params) => protocol.send(method, params, sessionId)
+      protocol.on(sessionId, 'Page.frameNavigated', event => {
+        if (!event.frame.parentId) diagnostics.push({ targetId, type: 'navigation', url: event.frame.url })
+      })
+      if (options.diagnostics) {
+        await send('Runtime.addBinding', { name: '__atuwDiagnostic' })
+        protocol.on(sessionId, 'Runtime.bindingCalled', event => {
+          if (event.name === '__atuwDiagnostic') diagnostics.push({ targetId, ...JSON.parse(event.payload) })
+        })
+        await send('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.origin===${JSON.stringify(pageOrigin)}){
+          const documentId=crypto.randomUUID(), held=new Set();
+          const trace=(type,details={})=>window.__atuwDiagnostic(JSON.stringify({type,documentId,time:performance.now(),...details}));
+          trace('document');
+          if(navigator.locks) {
+            const request=navigator.locks.request.bind(navigator.locks);
+            navigator.locks.request=(name,...args)=>{
+              const callback=args.pop();
+              return request(name,...args,async lock=>{
+                if(lock && name.startsWith('atuw-writer:')) {
+                  held.add(name);trace('acquired',{name});
+                  trace('native-owners',{owners:(await navigator.locks.query()).held.filter(entry=>entry.name===name)});
+                }
+                try{return await callback(lock)}finally{if(lock && name.startsWith('atuw-writer:')){held.delete(name);trace('released',{name});}}
+              });
+            };
+          }
+          const write=Storage.prototype.setItem;
+          Storage.prototype.setItem=function(key,value){
+            const result=write.call(this,key,value);
+            if(this===localStorage && /^atuw:v2:guest:(tasks|notes|completions)$/.test(key)) trace('write',{key,held:[...held],items:JSON.parse(value).items});
+            return result;
+          };
+          addEventListener('pagehide',()=>trace('pagehide',{held:[...held]}));
+          addEventListener('click',event=>trace('click',{label:event.target.closest('button,a')?.textContent?.trim(),modal:!!document.querySelector('dialog[open]')}),true);
+        }` })
+      }
       protocol.on(sessionId, 'Runtime.exceptionThrown', event => { errors.push(event.exceptionDetails.exception?.description || event.exceptionDetails.text) })
-      let acceptNextDialog = true
+      let acceptNextDialog = false, closed = false
       protocol.on(sessionId, 'Page.javascriptDialogOpening', event => {
         alerts.push(event.message)
-        void send('Page.handleJavaScriptDialog', { accept: acceptNextDialog }).catch(error => errors.push(error.message))
-        acceptNextDialog = true
+        const accepted = event.type === 'alert' || acceptNextDialog
+        diagnostics.push({ targetId, type: 'native-dialog', message: event.message, accepted })
+        void send('Page.handleJavaScriptDialog', { accept: accepted }).catch(error => { if (!closed) errors.push(error.message) })
+        acceptNextDialog = false
       })
       protocol.on(sessionId, 'Fetch.requestPaused', event => {
         const url = new URL(event.request.url)
@@ -129,11 +166,19 @@ export async function localGuestBrowser() {
         if (!allowed) blocked.push(event.request.url)
         void send(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
           requestId: event.requestId, ...(!allowed ? { errorReason: 'BlockedByClient' } : {}),
-        }).catch(error => errors.push(error.message))
+        }).catch(error => {
+          if (closed) return
+          // Reloads, lifecycle suspension and navigation can cancel a paused
+          // request before CDP answers. An invalid ID means it no longer exists;
+          // retain diagnostics without calling this an application exception.
+          if (error.message === 'Invalid InterceptionId.') cancelledInterceptions.push(event.request.url)
+          else errors.push(error.message)
+        })
       })
       await send('Runtime.enable')
       await send('Page.enable')
       await send('Emulation.setDeviceMetricsOverride', { width: options.width || 1440, height: options.height || 1100, deviceScaleFactor: 1, mobile: options.mobile || false })
+      if (options.timezone) await send('Emulation.setTimezoneOverride', { timezoneId: options.timezone })
       if (options.initScript) await send('Page.addScriptToEvaluateOnNewDocument', { source: options.initScript })
       await send('Network.enable')
       await send('Network.setBlockedURLs', { urls: ['https://*'] })
@@ -155,7 +200,9 @@ export async function localGuestBrowser() {
         await send('Page.bringToFront')
         await wait(`!!(${expression})`, `click target: ${expression}`)
         await evaluate(`(${expression}).scrollIntoView({block:'center',inline:'center',behavior:'instant'})`)
-        await delay(50)
+        // Focus/scroll and React layout can settle on different frames. Use a
+        // real frame boundary before computing the physical pointer location.
+        await evaluate(`new Promise(resolve=>{setTimeout(resolve,100);requestAnimationFrame(()=>requestAnimationFrame(resolve))})`)
         // A scrollIntoView may place a short midnight task beneath the grid's
         // sticky day header. Reveal it with ordinary scrolling before hit-testing.
         await evaluate(`(() => { const node=(${expression}); for(let parent=node?.parentElement;parent;parent=parent.parentElement) { if(parent.scrollHeight<=parent.clientHeight || !/auto|scroll/.test(getComputedStyle(parent).overflowY)) continue; const header=parent.querySelector('.sticky.top-0'); if(header && parent.scrollTop>0) { const distance=header.getBoundingClientRect().bottom-node.getBoundingClientRect().top+8; if(distance>0) parent.scrollTo({top:Math.max(0,parent.scrollTop-distance),behavior:'instant'}); } break; } })()`)
@@ -168,21 +215,34 @@ export async function localGuestBrowser() {
         const point = await evaluate(`(() => { const node = (${expression}); if (!node) throw new Error('Click target not found'); const r=node.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`)
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point })
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point })
+        await evaluate(`new Promise(resolve=>{setTimeout(resolve,100);requestAnimationFrame(resolve)})`)
       }
       const fill = async (selector, value) => {
         await send('Page.bringToFront')
         await wait(`!!document.querySelector(${JSON.stringify(selector)})`)
         await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus(); document.querySelector(${JSON.stringify(selector)}).select()`)
         await send('Input.insertText', { text: value })
+        await evaluate(`new Promise(resolve=>{setTimeout(resolve,100);requestAnimationFrame(resolve)})`)
       }
       const navigate = async destination => {
         await click(`Array.from(document.querySelectorAll('a')).find(node => node.getAttribute('href') === ${JSON.stringify(destination)} && node.getBoundingClientRect().width > 0)`)
         await wait(`location.pathname === ${JSON.stringify(destination)}`)
       }
-      let closed = false
       const api = {
         evaluate, wait, click, fill, navigate,
-        button: label => click(`Array.from(document.querySelectorAll('button')).find(node => node.textContent.trim() === ${JSON.stringify(label)} && node.getBoundingClientRect().width > 0)`),
+        diagnostics: () => evaluate(`(async()=>{const {dataEngine,workspaceAccess}=await import('/src/utils/appData.js'); const probe='atuw-diagnostic:'+crypto.randomUUID();const clientId=await navigator.locks.request(probe,async()=> (await navigator.locks.query()).held.find(lock=>lock.name===probe).clientId);return {clientId,owner:dataEngine.getOwner(),readOnly:dataEngine.status(dataEngine.getOwner()).readOnly,access:workspaceAccess.status(dataEngine.getOwner()),locks:await navigator.locks.query(),url:location.href};})()`),
+        key: async (key, modifiers = 0) => {
+          await send('Page.bringToFront')
+          await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, modifiers, ...(key === 'Enter' ? { text: '\r' } : {}), windowsVirtualKeyCode: { Enter: 13, Escape: 27, Tab: 9 }[key] })
+          await send('Input.dispatchKeyEvent', { type: 'keyUp', key, modifiers })
+        },
+        dialogButton: label => click(`Array.from(document.querySelectorAll('dialog[open] button')).find(node => node.textContent.trim() === ${JSON.stringify(label)})`),
+        requestEditing: async () => {
+          await api.button('Make this tab editable')
+          await wait(`!!document.querySelector('dialog[open]')`)
+          await api.dialogButton('Make this tab editable')
+        },
+        button: label => click(`Array.from(document.querySelectorAll('button')).find(node => node.textContent.trim() === ${JSON.stringify(label)} && !node.disabled && node.getBoundingClientRect().width > 0)`),
         text: (text, tag = 'span') => click(`(() => { const node=Array.from(document.querySelectorAll(${JSON.stringify(tag)})).find(node => node.textContent.trim() === ${JSON.stringify(text)} && node.getBoundingClientRect().width > 0); return node?.closest('.cursor-pointer') || node; })()`),
         reload: async () => {
           const marker = await evaluate('window.__guestReloadMarker = crypto.randomUUID()')
@@ -206,6 +266,6 @@ export async function localGuestBrowser() {
       return api
     }
     return { page, context: async () => (await protocol.send('Target.createBrowserContext')).browserContextId,
-      cleanup, errors, alerts, blocked, origin, browserVersion: await protocol.send('Browser.getVersion') }
+      cleanup, errors, alerts, blocked, cancelledInterceptions, diagnostics, origin, browserVersion: await protocol.send('Browser.getVersion') }
   } catch (error) { await cleanup(); throw error }
 }

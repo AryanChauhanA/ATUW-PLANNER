@@ -221,6 +221,27 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
     }
   }
 
+  function legacyRecoveryOffer(id) {
+    if (id === undefined || owner !== id) return null
+    try {
+      // Match importData's immutable recovery source. Before the first archive,
+      // inspect the original keys without creating, changing or deleting them.
+      const archived = parse('atuw:v2:legacy-recovery', null)
+      if (storage.getItem('atuw:v2:legacy-recovery') !== null && (!archived || typeof archived !== 'object' || Array.isArray(archived))) return null
+      const counts = {}
+      for (const name of ['tasks', 'notes']) {
+        const base = definitions[name].legacy
+        const raw = JSON.parse((archived ? archived[base] : storage.getItem(base)) || '[]')
+        if (!Array.isArray(raw) || raw.some(item => !item || typeof item.id !== 'string')) return null
+        if (new Set(raw.map(item => item.id)).size !== raw.length) return null
+        const destination = parse(key(name, id), null)
+        const imported = destination?.imports?.legacy || {}
+        counts[name] = raw.filter(item => !Object.hasOwn(imported, item.id)).length
+      }
+      return counts.tasks || counts.notes ? counts : null
+    } catch { return null }
+  }
+
   function assertGuestOffer(offer) {
     if (!offer?.ownerId) throw new Error('Sign in before importing guest data.')
     check(offer.ownerId, offer)
@@ -365,7 +386,7 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
   return {
     read: (name, id) => readState(name, id).items,
     save, change, importData, preserveLegacy, reset, initializeAccount, settleWorkspace,
-    guestImportOffer, assertGuestOffer, dismissGuestOffer,
+    guestImportOffer, assertGuestOffer, dismissGuestOffer, legacyRecoveryOffer,
     load: (name, id) => operate(name, id, 'load'),
     sync: (name, id) => operate(name, id, 'sync'),
     refresh: (name, id) => operate(name, id, 'refresh'),

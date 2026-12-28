@@ -1,29 +1,10 @@
 import { test } from 'node:test'
+import { component } from './uiHarness.mjs'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { transformWithOxc } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { harness, task, note } from './dataHarness.mjs'
 import { toHistory } from '../src/utils/dataModel.js'
-
-let serial = 0
-// Transform JSX in memory and replace all app services before evaluating it.
-// No production client, browser, credentials, or emitted build files are involved.
-async function component(path, mocks = {}) {
-  const mockKey = `__guestImportUiMocks${++serial}`
-  globalThis[mockKey] = mocks
-  let source = await readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-  source = source.replace(/import (.+?) from ['"](.+?)['"]/g, (_line, binding, specifier) => {
-    if (Object.hasOwn(mocks, specifier)) return `const ${binding} = globalThis[${JSON.stringify(mockKey)}][${JSON.stringify(specifier)}]`
-    if (specifier.startsWith('.')) throw new Error(`Unmocked app dependency: ${specifier}`)
-    return `import ${binding} from ${JSON.stringify(import.meta.resolve(specifier))}`
-  })
-  const transformed = await transformWithOxc(source, path, { jsx: { runtime: 'automatic' } })
-  const code = transformed.code.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')))
-  try { return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default }
-  finally { delete globalThis[mockKey] }
-}
 
 test('rendered dialog shows destination account, eligible counts and explicit actions; absent offer renders nothing', async () => {
   let snapshot = { offer: { destination: 'returning@example.test', tasks: 2, notes: 3 }, busy: false, error: null }
@@ -46,21 +27,75 @@ test('rendered dialog shows destination account, eligible counts and explicit ac
 test('Settings retains the distinct guest import and unknown-ownership recovery labels', async () => {
   const Recovery = await component('src/components/settings/DataRecovery.jsx', {
     '../../hooks/useOwnedData': { useOwnedData: () => ({ ownerId: 'A', assertCurrent: () => {} }) },
-    '../../utils/appData': { dataEngine: { status: () => ({ errors: [], reset: null }) }, guestImportPrompt: {} },
+    '../../utils/appData': { dataEngine: { status: () => ({ errors: [], reset: null }), legacyRecoveryOffer: () => ({ tasks: 1, notes: 0 }) }, guestImportPrompt: {} },
   })
   const markup = renderToStaticMarkup(createElement(Recovery))
   assert.match(markup, /Data Recovery &amp; Import/)
   assert.match(markup, />Import guest data<\/button>/)
   assert.match(markup, />Recover older data<\/button>/)
-  assert.match(markup, /unknown ownership/)
+  assert.match(markup, /Restore tasks and notes saved by a previous version of ATUW Planner\./)
 })
 
-test('actual ContributionGrid output and streak remain exactly unchanged after importing historical guest tasks', async () => {
+test('Settings hides older recovery before data exists and after recovery, while guest import visibility stays unchanged', async () => {
+  const h = harness()
+  const Recovery = await component('src/components/settings/DataRecovery.jsx', {
+    '../../hooks/useOwnedData': { useOwnedData: () => ({ ownerId: h.engine.getOwner(), assertCurrent: () => {} }) },
+    '../../utils/appData': { dataEngine: h.engine, guestImportPrompt: {} },
+  })
+  const render = () => renderToStaticMarkup(createElement(Recovery))
+  const guestButton = markup => markup.match(/<button[^>]*>Import guest data<\/button>/)?.[0]
+  const empty = render()
+  assert.doesNotMatch(empty, />Recover older data<\/button>/)
+  assert.doesNotMatch(empty, /Restore tasks and notes/)
+  assert.ok(guestButton(empty), 'guest option remains present for the signed-in workspace even with no guest data')
+  h.storage.setItem('atuw_tasks', JSON.stringify([task()]))
+  const eligible = render()
+  assert.match(eligible, />Recover older data<\/button>/)
+  assert.match(eligible, /Restore tasks and notes saved by a previous version of ATUW Planner\./)
+  assert.equal(guestButton(eligible), guestButton(empty))
+  h.engine.importData('A', 'legacy')
+  const recovered = render()
+  assert.doesNotMatch(recovered, />Recover older data<\/button>/)
+  assert.doesNotMatch(recovered, /Restore tasks and notes/)
+  assert.equal(guestButton(recovered), guestButton(empty))
+  h.switchTo(null)
+  assert.equal(guestButton(render()), undefined, 'existing signed-out guest-option visibility remains unchanged')
+})
+
+test('Settings guest action still opens the existing manual import flow without invoking older recovery', async () => {
+  let openCount = 0, guardCount = 0
+  const Recovery = await component('src/components/settings/DataRecovery.jsx', {
+    react: { useState: () => ['', () => {}] },
+    '../../hooks/useOwnedData': { useOwnedData: () => ({ ownerId: 'A', assertCurrent: () => { guardCount++ } }) },
+    '../../utils/appData': { dataEngine: { status: () => ({ errors: [], reset: null }), legacyRecoveryOffer: () => null }, guestImportPrompt: { openManual: () => { openCount++; return true } } },
+  })
+  const buttons = []
+  const visit = element => {
+    if (!element || typeof element !== 'object') return
+    if (element.type === 'button') buttons.push(element)
+    for (const child of [element.props?.children].flat(Infinity)) visit(child)
+  }
+  visit(Recovery())
+  const guest = buttons.find(button => button.props.children === 'Import guest data')
+  assert.ok(guest)
+  guest.props.onClick()
+  assert.equal(guardCount, 1)
+  assert.equal(openCount, 1)
+  assert.equal(buttons.some(button => button.props.children === 'Recover older data'), false)
+})
+
+for (const source of ['guest', 'legacy']) test(`actual ContributionGrid output and streak remain exactly unchanged after importing historical ${source} tasks`, async () => {
   const Grid = await component('src/components/dashboard/ContributionGrid.jsx')
   const h = harness()
-  h.switchTo(null)
-  h.engine.change('tasks', null, { ...task('historical'), completed: true, targetDate: '2025-01-01', isRoutine: false })
-  h.engine.change('notes', null, note())
+  const historical = { ...task('historical'), completed: true, targetDate: '2025-01-01', isRoutine: false }
+  if (source === 'guest') {
+    h.switchTo(null)
+    h.engine.change('tasks', null, historical)
+    h.engine.change('notes', null, note())
+  } else {
+    h.storage.setItem('atuw_tasks', JSON.stringify([historical]))
+    h.storage.setItem('atuw_neural_notes', JSON.stringify([note()]))
+  }
   h.switchTo('A')
   h.table('user_settings').set('A', { user_id: 'A', daily_history: {
     '2026-12-26': ['one'], '2026-12-27': ['two'], '2026-12-28': ['three'],
@@ -73,7 +108,7 @@ test('actual ContributionGrid output and streak remain exactly unchanged after i
   }
   try {
     const before = renderToStaticMarkup(createElement(Grid, { history: toHistory(h.engine.read('completions', 'A')) }))
-    h.engine.importData('A', 'guest')
+    h.engine.importData('A', source)
     await h.engine.sync('tasks', 'A')
     const after = renderToStaticMarkup(createElement(Grid, { history: toHistory(h.engine.read('completions', 'A')) }))
     assert.equal(after, before)
