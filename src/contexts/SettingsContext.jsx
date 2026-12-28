@@ -3,6 +3,7 @@ import { useOwnedData } from '../hooks/useOwnedData'
 import { toSettings } from '../utils/dataModel'
 import { dataEngine } from '../utils/appData'
 import DataStatus from '../components/settings/DataStatus'
+import GuestImportDialog from '../components/settings/GuestImportDialog'
 
 const SettingsContext = createContext()
 
@@ -26,6 +27,7 @@ export function SettingsProvider({ children }) {
   return <SettingsContext.Provider key={settings.ownerId === undefined ? 'loading' : settings.ownerId || 'guest'} value={{ ...values, ...setters }}>
     {settings.ready ? children : <div className="p-4 text-muted">Loading account...</div>}
     <DataStatus />
+    <GuestImportDialog />
   </SettingsContext.Provider>
 }
 

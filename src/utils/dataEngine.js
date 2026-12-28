@@ -9,12 +9,15 @@ const names = Object.keys(definitions)
 export function createDataEngine({ client, storage, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   uuid = () => crypto.randomUUID(), locks, timeoutMs = 12000, writeAccess = () => true }) {
   let owner
+  let account = null
   let authVersion = 0
+  let initialized = null
   let version = 0
   const listeners = new Set()
   const queues = new Map()
   const errors = new Map()
   const operations = new Map()
+  const initializations = new Map()
   const key = (name, id) => `atuw:v2:${scope(id)}:${name}`
   const controlKey = id => key('control', id)
   const parse = (entry, fallback) => {
@@ -198,8 +201,46 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
     storage.setItem(archiveKey, JSON.stringify(originals))
   }
 
-  function importData(id, source) {
-    check(id)
+  function guestImportOffer(id) {
+    if (!id || owner !== id) return null
+    const records = {}
+    for (const name of ['tasks', 'notes']) {
+      const guest = readState(name, null)
+      const imported = readState(name, id).imports.guest || {}
+      records[name] = guest.items.filter(item => !Object.hasOwn(imported, item.id)).map(item => ({
+        id: item.id, revision: guest.pending[item.id] || JSON.stringify(item),
+      })).sort((a, b) => a.id.localeCompare(b.id))
+    }
+    const tokens = Object.entries(records).flatMap(([name, items]) => items.map(item => JSON.stringify([name, item.id, item.revision])))
+    if (!tokens.length) return null
+    const dismissed = parse(key('guest-import-dismissal', id), { tokens: [] }).tokens
+    return {
+      ownerId: id, auth: authVersion, epoch: control(id).epoch,
+      destination: account?.email || id, tasks: records.tasks.length, notes: records.notes.length,
+      version: JSON.stringify(tokens), tokens, hasNewData: tokens.some(token => !dismissed.includes(token)),
+    }
+  }
+
+  function assertGuestOffer(offer) {
+    if (!offer?.ownerId) throw new Error('Sign in before importing guest data.')
+    check(offer.ownerId, offer)
+    if (guestImportOffer(offer.ownerId)?.version !== offer.version) throw new Error('Guest data changed. Review the updated counts before continuing.')
+  }
+
+  function dismissGuestOffer(offer) {
+    assertGuestOffer(offer)
+    const entry = key('guest-import-dismissal', offer.ownerId)
+    const previous = parse(entry, { tokens: [] })
+    storage.setItem(entry, JSON.stringify({ tokens: [...new Set([...previous.tokens, ...offer.tokens])] }))
+    emit()
+  }
+
+  function importData(id, source, expectedOffer) {
+    const ticket = ticketFor(id)
+    if (expectedOffer) {
+      if (source !== 'guest' || expectedOffer.ownerId !== id) throw new Error('Import destination changed.')
+      assertGuestOffer(expectedOffer)
+    }
     if (!['guest', 'legacy'].includes(source) || (!id && source === 'guest')) throw new Error('Invalid import destination.')
     preserveLegacy()
     const originals = parse('atuw:v2:legacy-recovery', {})
@@ -213,20 +254,57 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
       sources[name] = raw
     }
     for (const name of ['tasks', 'notes']) {
+      check(id, ticket)
       const raw = sources[name]
       const state = readState(name, id)
       const mapping = dictionary(state.imports[source])
-      raw.forEach(item => { mapping[item.id] ||= uuid() })
+      const reserved = new Set([...state.items.map(item => item.id), ...Object.keys(state.deleted),
+        ...Object.values(state.imports).flatMap(previous => Object.values(previous))])
+      raw.forEach(item => {
+        if (mapping[item.id]) return
+        let fresh
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const candidate = uuid()
+          if (!reserved.has(candidate)) { fresh = candidate; break }
+        }
+        if (!fresh) throw new Error('Could not allocate a fresh import ID. No original was changed; retry import.')
+        mapping[item.id] = fresh
+        reserved.add(fresh)
+      })
       const copied = raw.filter(item => !Object.hasOwn(state.imports[source] || {}, item.id)).map(item => ({
-        ...item, id: mapping[item.id], ...(name === 'notes' ? { parentId: item.parentId ? mapping[item.parentId] || null : null } : {}),
+        ...item, id: mapping[item.id],
+        ...(name === 'tasks' && source === 'guest' ? { completed: false } : {}),
+        ...(name === 'notes' ? { parentId: item.parentId ? mapping[item.parentId] || null : null } : {}),
       }))
+      if (name === 'notes') {
+        const available = new Set([...state.items, ...copied].map(item => item.id))
+        copied.forEach(item => { if (item.parentId && !available.has(item.parentId)) item.parentId = null })
+      }
       copied.forEach(item => { state.pending[item.id] = uuid() })
       state.items.push(...copied)
       state.imports[source] = mapping
       write(name, id, state)
       imported[name] = copied.length
     }
+    check(id, ticket)
     return imported
+  }
+
+  function initializeAccount(id) {
+    let ticket
+    try { ticket = ticketFor(id) } catch (error) { return Promise.resolve({ ok: false, error }) }
+    if (!id) return Promise.resolve({ ok: false })
+    const stamp = JSON.stringify([id, ticket.auth, ticket.epoch])
+    if (initializations.has(stamp)) return initializations.get(stamp)
+    const work = Promise.all(names.map(name => operate(name, id, 'refresh'))).then(results => {
+      check(id, ticket)
+      if (results.some(result => !result.ok)) return { ok: false }
+      if (initialized !== stamp) { initialized = stamp; emit() }
+      return { ok: true }
+    }).catch(error => ({ ok: false, error }))
+    initializations.set(stamp, work)
+    work.finally(() => initializations.delete(stamp)).catch(() => {})
+    return work
   }
 
   async function reset(id, onlyTasks = false) {
@@ -275,18 +353,29 @@ export function createDataEngine({ client, storage, sleep = ms => new Promise(re
 
   return {
     read: (name, id) => readState(name, id).items,
-    save, change, importData, preserveLegacy, reset,
+    save, change, importData, preserveLegacy, reset, initializeAccount,
+    guestImportOffer, assertGuestOffer, dismissGuestOffer,
     load: (name, id) => operate(name, id, 'load'),
     sync: (name, id) => operate(name, id, 'sync'),
     refresh: (name, id) => operate(name, id, 'refresh'),
-    setOwner(id) { if (owner !== id) { owner = id; authVersion++; emit() } },
+    setOwner(id, identity) {
+      const destination = id ? { id, email: identity?.email || id } : null
+      const changed = owner !== id || account?.email !== destination?.email
+      if (owner !== id) { owner = id; authVersion++; initialized = null }
+      account = destination
+      if (changed) emit()
+    },
     getOwner: () => owner,
     getAuthVersion: () => authVersion,
     getEpoch: id => control(id).epoch,
     getVersion: () => version,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
     notifyExternal: emit,
-    status(id) { return { readOnly: !writeAccess(id), reset: control(id).reset, errors: names.map(name => errors.get(`${scope(id)}:${name}`)).filter(Boolean) } },
+    status(id) { return {
+      initialized: !!id && owner === id && initialized === JSON.stringify([id, authVersion, control(id).epoch]),
+      readOnly: !writeAccess(id), reset: control(id).reset,
+      errors: names.map(name => errors.get(`${scope(id)}:${name}`)).filter(Boolean),
+    } },
     assertOwner: (id, ticket) => check(id, ticket),
   }
 }

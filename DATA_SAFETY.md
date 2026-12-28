@@ -13,11 +13,27 @@ environment credentials, or access browser storage.
 - Unscoped legacy keys are ambiguous. Their exact raw values are copied to
   `atuw:v2:legacy-recovery` once, without modifying any originals. No account is
   assigned automatically. The old App garbage collector no longer alters them.
-- Settings → Data recovery and import provides explicit task/note copy actions.
+- Settings → Data Recovery & Import provides explicit task/note copy actions:
+  **Import guest data** for the guest workspace, and **Recover older data** for
+  records with unknown ownership.
   Imports generate fresh IDs, remap note parents, preserve guest/source data and
   record mappings atomically with each collection's outbox. A retry skips records
   already copied, including after reset. A failed import may have copied one
   collection; retry is safe. Both source collections are validated first.
+- After authenticated account initialization succeeds, returning and new users
+  may receive a guest import dialog showing the destination account and counts
+  of unimported tasks/notes. This never imports automatically. Initialization
+  failures, signed-out/read-only workspaces and incomplete resets suppress it.
+- **Not now** remembers the displayed guest record revisions for that account.
+  Removing records does not prompt again. New records or edits to still-unimported
+  records can prompt again; already copied IDs remain excluded. A tab-session
+  record prevents repeating the same offer on remount/reload or token refresh.
+  Dismissal does not disable the manual import action in Settings.
+- Guest imports copy only tasks and notes, give tasks fresh IDs and set them
+  incomplete. Guest completion history is never copied, and destination history,
+  heatmap and streak data are not changed. Import uploads touch only tasks/notes.
+  Prompt actions validate the account/auth generation, reset epoch and displayed
+  guest version. Switching accounts closes the dialog and invalidates old actions.
 - Legacy history/settings/snapshots remain in recovery storage. They are not
   silently attributed to an account or uploaded. Import currently covers tasks
   and notes only; recovering the other ambiguous data requires an ownership decision.
