@@ -1,17 +1,16 @@
 # ATUW Planner validation roadmap
 
-Updated 2026-12-29 on `assisted/minor-fix`. Guest verification started from
-`5edee9a`; the cooperative handoff follow-up starts from `114266b`.
-The themed confirmation/expiry follow-up starts from `3c1137e`, retaining the
-existing uncommitted legacy-recovery visibility work.
-The recovery-counts, refresh-return, persistent-Notes and greeting follow-up starts
-from clean commit `92606b6` and was committed as `1b9726e`.
-Phase 2 UI/audio polish starts from that clean commit; these new changes remain
-uncommitted and under review on the development branch.
+Phase 2 has been merged into `main` and deployed to [atuw.me](https://atuw.me).
+This document separates shipped implementation, recorded local validation, and
+outstanding technical verification. Release status does not mark unverified checks
+complete.
 
-Implementation milestones in README do not waive the pre-merge safety gates below.
-Real Google login, authenticated browser integration and live Supabase policy
-verification are intentionally postponed, not completed.
+Real Google login, authenticated browser integration, account isolation, guest
+import/sync/reset behavior against real accounts, and live Supabase policies still
+need the verification listed below. Local signed-out tests and isolated mocks do
+not establish production or cross-device guarantees. The editor's overlap checks
+inspect currently loaded tasks; they do not guarantee conflict-free concurrent
+edits across devices.
 
 ## Completed local guest verification
 
@@ -240,7 +239,7 @@ account change or privacy suspension during full-document navigation resets that
 state, while successfully saved content/outboxes survive. A non-abortable in-flight
 operation retains its data lock until settled; no lock is forcibly released to
 make a new writer editable. Unknown server outcomes and cross-device fencing remain
-the existing pre-merge limitations below. Actual Google login/re-login/redirect and
+the outstanding technical limitations below. Actual Google login/re-login/redirect and
 authenticated account switching are modeled in unit tests, not simulated in the
 browser or verified against real accounts. Browser navigation tests stay signed out.
 
@@ -248,7 +247,7 @@ browser or verified against real accounts. Browser navigation tests stay signed 
 
 - [x] Retained the `#020617` dark-blue background, light theme, all four accent
   colors and existing frosted-glass treatment. Added an original, static repeating
-  ATUW-inspired SVG geometry mask at 2.8% light / 3.36% dark ink opacity. Slightly
+  ATUW logo-inspired geometric texture with separate light/dark opacity. Slightly
   increased surface/border contrast and added restrained card shadows and 18px
   rounding to the main dashboard and Notes panels. No animated texture or new
   refraction effects; the schedule grid remains clear.
@@ -281,27 +280,29 @@ browser or verified against real accounts. Browser navigation tests stay signed 
   Full ownership diagnostics still record 36 writes under the native writer lock.
 - [x] Captured 24 screenshots with disposable signed-out data: eight matched
   before/after pairs across all four pages and both viewport sizes, plus eight
-  after-only light/emerald previews. See
-  [the local comparison gallery](artifacts/phase2-polish/index.html). Capture script:
+  after-only light/emerald previews. Review galleries are local, ignored artifacts
+  and are not included in a fresh checkout. Capture script:
   `node tests/browser/capturePolish.mjs before` or `after`. Capture before editing;
   it records the current checkout, not a historical commit. Live clocks differ.
 
 Audio validation observes actual Web Audio oscillator starts and context state in
 headless Chromium, not human-perceived output latency or speaker volume. Physical
 Android/iOS/Safari playback, mute/background behavior and automatic post-auth import
-prompt audio remain pre-merge checks. Browser autoplay policies may suppress an
+prompt audio remain outstanding verification checks. Browser autoplay policies may suppress an
 automatic prompt sound before any trusted interaction; blocked sounds are dropped,
 and the dialog/action still works. No browser policy is bypassed. Authenticated
 guest import audio is covered by isolated component tests, not simulated sign-in.
-No real cloud data, live settings, PWA features or authentication methods were used
-or changed. The existing real-auth/account-isolation/sync/reset gates below remain.
+Local verification used no real cloud data, simulated sign-ins, or live
+configuration changes. The real-auth/account-isolation/sync/reset checks below
+remain open.
 
-Validation results for the current working tree:
+Recorded local validation results (not rerun for this documentation update):
 
 | Command | Result |
 | --- | --- |
 | `npm test` | 180 passed, including six new audio regressions and the existing account/data-safety suite |
 | `npm run test:browser:guest` | Final uninterrupted run: 70 checks passed in seven parent tests (77 TAP tests), Chrome 159; includes UI/audio, handoff and actual cached-document restoration. Focused handoff/polish run: 29 TAP tests passed. An earlier run found one stale test button label; it was corrected and the complete suite rerun |
+| `node --test --test-concurrency=1 tests/browser/scrollbars.browser.mjs` | Eight focused checks plus parent passed (9 TAP tests): both themes, desktop/mobile-sized layouts, native scrollbar dimensions, both grid axes, Notes, hover and dialog cancellation. This ran after the earlier full browser suite |
 | `npm run lint` | Three pre-existing errors: BranchEditor unused prop, TaskModal existing state-in-effect, ThemeContext mixed exports. TaskModal's conflict changes do not alter its existing initialization effect |
 | `npm run build` | Passed; 607.68 kB JavaScript bundle, existing >500 kB warning remains |
 | `git diff --check` | Passed |
@@ -311,7 +312,7 @@ then run `npm run test:browser:guest` (`npm.cmd` in PowerShell if npm.ps1 is blo
 The browser may need execution outside a restricted process sandbox. It never
 uses the installed browser's normal profile. No new package dependency is needed.
 
-## Required before merging the data-safety branch
+## Outstanding technical verification
 
 Use disposable, explicitly authorized test accounts/data. None of the following
 is established by signed-out browser tests or existing in-memory mocks.
@@ -353,17 +354,29 @@ is established by signed-out browser tests or existing in-memory mocks.
 - [ ] **Physical mobile/browser lifecycle:** verify handoff on actual supported
   Android/iOS browsers, including keyboard visibility, background suspension,
   process discard and messaging restrictions. A mobile-sized Chromium viewport
-  is covered locally; these real-device behaviors remain unverified.
+  is covered locally; these real-device behaviors remain unverified. Also verify
+  scrollbar rendering, native overlays and forced-color preferences in Firefox,
+  Safari and physical mobile browsers; Chromium emulation does not cover them.
 - [ ] **Physical audio/autoplay:** check first/repeated creation, completion,
   warning and recovery/import sounds on actual Android/iOS and desktop browsers,
   including mute, background resume, headphones and automatic post-auth prompts.
   Instrumented Chromium playback is verified; audible device latency and Safari
   autoplay behavior are not. Respect browser policy and avoid deferred sound bursts.
 - [ ] Resolve the existing repository lint failures, or explicitly agree on their
-  baseline treatment before merge. Review the remaining bundle-size warning.
+  baseline treatment for future releases. Review the remaining bundle-size warning.
+
+## Phase release checklist
+
+- [ ] At the end of every phase, review and update README.md to match shipped
+  features, deployment status, local setup, offline limitations and the next
+  planned phases. Keep detailed testing limitations and unresolved technical
+  checks in ROADMAP.md; never mark unverified checks complete just because a
+  phase has shipped.
 
 ## Later product work
 
-- [ ] PWA/service-worker support for offline cold starts/reloads. Loaded-page
+- [ ] **Phase 3 - AI Engine:** implement AI schedule generation and planning logic.
+  Existing AI controls currently display a planned-feature message.
+- [ ] **Phase 4 - Full PWA support:** add service-worker delivery for offline cold
+  starts/reloads and an installable experience on supported devices. Loaded-page
   offline editing is verified; offline application delivery is not implemented.
-- [ ] AI scheduling remains a separate roadmap phase and was not changed here.
