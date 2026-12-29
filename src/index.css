@@ -18,13 +18,16 @@
   --bg-surface: rgba(255, 255, 255, 0.7);
   --bg-surface-hover: rgba(255, 255, 255, 0.9);
   --border-color: rgba(15, 23, 42, 0.14);
-  --texture-color: rgba(15, 23, 42, 0.088);
+  --texture-color: rgba(15, 23, 42, 0.078);
   --card-shadow: 0 3px 14px rgba(15, 23, 42, 0.045), inset 0 1px rgba(255, 255, 255, 0.45);
   --text-main: #0f172a; /* Deep Navy */
   --text-muted: #64748b; 
   --brand-primary: #0ea5e9; /* Cyan (Default) */
   --brand-hover: #0284c7; 
   --glass-bg: rgba(255, 255, 255, 0.6);
+  --scrollbar-track: #e2e8f0;
+  --scrollbar-thumb: #64748b;
+  --scrollbar-thumb-hover: #475569;
 }
 
 .dark {
@@ -33,13 +36,48 @@
   --bg-surface: rgba(12, 21, 43, 0.7);
   --bg-surface-hover: rgba(30, 41, 59, 0.6);
   --border-color: rgba(179, 198, 226, 0.15);
-  --texture-color: rgba(179, 198, 226, 0.0536);
+  --texture-color: rgba(179, 198, 226, 0.0636);
   --card-shadow: 0 4px 18px rgba(0, 0, 0, 0.12), inset 0 1px rgba(179, 198, 226, 0.035);
   --text-main: #f8fafc; /* Crisp White */
   --text-muted: #94a3b8;
   --brand-primary: #0ea5e9; /* Cyan (Default) */
   --brand-hover: #38bdf8;
   --glass-bg: rgba(2, 6, 23, 0.4);
+  --scrollbar-track: #0f172a;
+  --scrollbar-thumb: #64748b;
+  --scrollbar-thumb-hover: #94a3b8;
+}
+
+/* Keep native scrollbar dimensions, buttons, scrolling and mobile overlays.
+   Standard colors preserve the browser's native rounded thumb and controls.
+   Older WebKit can round supported parts; unsupported styling stays native. */
+@media (forced-colors: none) {
+  * {
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+  @media (hover: hover) {
+    *:hover {
+      scrollbar-color: var(--scrollbar-thumb-hover) var(--scrollbar-track);
+    }
+  }
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar-track {
+      background-color: var(--scrollbar-track);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-thumb);
+      border: 3px solid var(--scrollbar-track);
+      border-radius: 999px;
+      background-clip: padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scrollbar-thumb-hover);
+    }
+    ::-webkit-scrollbar-corner {
+      background-color: var(--scrollbar-track);
+    }
+  }
 }
 
 /* --- THEMES --- */
@@ -70,7 +108,7 @@
   -webkit-mask-position: center;
 }
 
-/* Original ATUW geometry: an open peak, linked corners, and a small woven W.
+/* Original motif derived from the ATUW logo: connected nodes within facets.
    Static, neutral ink stays independent of accent colors. Panels cover the
    pattern, keeping text and the schedule's own grid free of decoration. */
 .planner-backdrop {
@@ -84,7 +122,7 @@
   z-index: -1;
   pointer-events: none;
   background: var(--texture-color);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='184' height='184' viewBox='0 0 184 184'%3E%3Cg fill='none' stroke='black' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M24 38l8-14 8 14m-12-5h8M113 29h12v12m-6-6h12M64 114l4 10 5-10 5 10 4-10M142 145l7-7 7 7-7 7z'/%3E%3C/g%3E%3C/svg%3E") repeat;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27184%27%20height%3D%27184%27%20viewBox%3D%270%200%20184%20184%27%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M25%2035L31%2025L39%2034Z%20M31%2025L33%2035%20M114%2036L120%2030L129%2033%20M120%2030L122%2040%20M65%20116L74%20114L81%20122L70%20124Z%20M74%20114L70%20124%20M143%20149L148%20139L155%20143%20M148%20139L150%20149%27%2F%3E%3Cg%20fill%3D%27black%27%20stroke%3D%27none%27%3E%3Ccircle%20cx%3D%2733%27%20cy%3D%2735%27%20r%3D%271.35%27%2F%3E%3Ccircle%20cx%3D%27114%27%20cy%3D%2736%27%20r%3D%271.35%27%2F%3E%3Ccircle%20cx%3D%27120%27%20cy%3D%2730%27%20r%3D%271.65%27%2F%3E%3Ccircle%20cx%3D%27122%27%20cy%3D%2740%27%20r%3D%271.2%27%2F%3E%3Ccircle%20cx%3D%27143%27%20cy%3D%27149%27%20r%3D%271.35%27%2F%3E%3Ccircle%20cx%3D%27148%27%20cy%3D%27139%27%20r%3D%271.65%27%2F%3E%3Ccircle%20cx%3D%27155%27%20cy%3D%27143%27%20r%3D%271.2%27%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3C%2Fsvg%3E") repeat;
 }
 .planner-card {
   border-radius: 1.125rem;
