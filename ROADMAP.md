@@ -5,7 +5,9 @@ Updated 2026-12-29 on `assisted/minor-fix`. Guest verification started from
 The themed confirmation/expiry follow-up starts from `3c1137e`, retaining the
 existing uncommitted legacy-recovery visibility work.
 The recovery-counts, refresh-return, persistent-Notes and greeting follow-up starts
-from clean commit `92606b6`; the changes described below remain under review.
+from clean commit `92606b6` and was committed as `1b9726e`.
+Phase 2 UI/audio polish starts from that clean commit; these new changes remain
+uncommitted and under review on the development branch.
 
 Implementation milestones in README do not waive the pre-merge safety gates below.
 Real Google login, authenticated browser integration and live Supabase policy
@@ -242,15 +244,66 @@ the existing pre-merge limitations below. Actual Google login/re-login/redirect 
 authenticated account switching are modeled in unit tests, not simulated in the
 browser or verified against real accounts. Browser navigation tests stay signed out.
 
+## Phase 2 UI/audio polish: local verification
+
+- [x] Retained the `#020617` dark-blue background, light theme, all four accent
+  colors and existing frosted-glass treatment. Added an original, static repeating
+  ATUW-inspired SVG geometry mask at 2.8% light / 3.36% dark ink opacity. Slightly
+  increased surface/border contrast and added restrained card shadows and 18px
+  rounding to the main dashboard and Notes panels. No animated texture or new
+  refraction effects; the schedule grid remains clear.
+- [x] Corrected the mobile selection pill's coordinate system to use the same
+  padded width as the icons. Browser measurements put all four selected icons
+  within one pixel of their pill centers. Link spacing, floating bar position,
+  scrolling, AI controls and browser/status-bar chrome were not changed.
+- [x] Long hub labels wrap instead of truncating. Branch previews allow two lines;
+  hub/branch title inputs retain single-line editing and now have explicit width
+  and shrink constraints so flex layout cannot compress or overflow their boxes.
+- [x] Handoff dialog uses **Edit in this tab?**, the requested saved-changes/drafts
+  explanation and **Cancel / Switch editing here**. Only its wording changed;
+  lock authority, timeouts, cancellation and safe handoff remain unchanged.
+- [x] Code inspection found a new, unmanaged AudioContext per sound and no resume
+  handling. Sounds now share an interactive-latency context, resume before being
+  scheduled, recreate a closed context and drop blocked sounds after 250ms rather
+  than replaying a late burst. Existing frequencies, waveforms and envelopes stay
+  unchanged. This is a likely contributor to the reported intermittence; physical
+  device audio intermittence was not directly reproduced locally.
+- [x] Opening Clear Schedule / Factory Reset restores the existing warning buzz.
+  Recovery and guest import reuse the existing creation pop. Cancellation and
+  import prompt updates do not replay sounds; audio settings remain respected.
+  Guest import eligibility, ownership, copying and dismissal logic are unchanged.
+- [x] Six new automated regressions cover resume timing, context reuse/recreation,
+  blocked/rejected/unsupported audio, muted/repeated confirmation openings and
+  duplicate-free import prompt audio. Existing account/reset/history tests pass.
+- [x] Twenty new browser checks cover both themes, all four accents, 1440x1000
+  desktop and 390x844 mobile layouts, four-tab alignment, long titles, first/repeat
+  opening sounds, task creation/completion audio and silent undo, enabled/muted.
+  Full ownership diagnostics still record 36 writes under the native writer lock.
+- [x] Captured 24 screenshots with disposable signed-out data: eight matched
+  before/after pairs across all four pages and both viewport sizes, plus eight
+  after-only light/emerald previews. See
+  [the local comparison gallery](artifacts/phase2-polish/index.html). Capture script:
+  `node tests/browser/capturePolish.mjs before` or `after`. Capture before editing;
+  it records the current checkout, not a historical commit. Live clocks differ.
+
+Audio validation observes actual Web Audio oscillator starts and context state in
+headless Chromium, not human-perceived output latency or speaker volume. Physical
+Android/iOS/Safari playback, mute/background behavior and automatic post-auth import
+prompt audio remain pre-merge checks. Browser autoplay policies may suppress an
+automatic prompt sound before any trusted interaction; blocked sounds are dropped,
+and the dialog/action still works. No browser policy is bypassed. Authenticated
+guest import audio is covered by isolated component tests, not simulated sign-in.
+No real cloud data, live settings, PWA features or authentication methods were used
+or changed. The existing real-auth/account-isolation/sync/reset gates below remain.
+
 Validation results for the current working tree:
 
 | Command | Result |
 | --- | --- |
-| `npm test` | 174 passed, including return/navigation cancellation, cached-session safety, greeting consent/precedence, recovery counts and account-key isolation |
-| `npm run test:browser:guest` | Final uninterrupted run: 50 checks passed in six parent tests (56 TAP tests), Chrome 159; includes actual cached-document restoration. Focused follow-up and legacy guest runs also passed |
-| New-file and handoff/browser ESLint | Passed |
+| `npm test` | 180 passed, including six new audio regressions and the existing account/data-safety suite |
+| `npm run test:browser:guest` | Final uninterrupted run: 70 checks passed in seven parent tests (77 TAP tests), Chrome 159; includes UI/audio, handoff and actual cached-document restoration. Focused handoff/polish run: 29 TAP tests passed. An earlier run found one stale test button label; it was corrected and the complete suite rerun |
 | `npm run lint` | Three pre-existing errors: BranchEditor unused prop, TaskModal existing state-in-effect, ThemeContext mixed exports. TaskModal's conflict changes do not alter its existing initialization effect |
-| `npm run build` | Passed; existing >500 kB bundle warning remains |
+| `npm run build` | Passed; 607.68 kB JavaScript bundle, existing >500 kB warning remains |
 | `git diff --check` | Passed |
 
 Browser command: install Chrome/Chromium or set `CHROME_PATH` to its executable,
@@ -301,6 +354,11 @@ is established by signed-out browser tests or existing in-memory mocks.
   Android/iOS browsers, including keyboard visibility, background suspension,
   process discard and messaging restrictions. A mobile-sized Chromium viewport
   is covered locally; these real-device behaviors remain unverified.
+- [ ] **Physical audio/autoplay:** check first/repeated creation, completion,
+  warning and recovery/import sounds on actual Android/iOS and desktop browsers,
+  including mute, background resume, headphones and automatic post-auth prompts.
+  Instrumented Chromium playback is verified; audible device latency and Safari
+  autoplay behavior are not. Respect browser policy and avoid deferred sound bursts.
 - [ ] Resolve the existing repository lint failures, or explicitly agree on their
   baseline treatment before merge. Review the remaining bundle-size warning.
 

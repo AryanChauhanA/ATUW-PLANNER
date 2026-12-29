@@ -2,7 +2,7 @@ import { Plus, Network } from 'lucide-react'
 
 export default function NexusList({ hubs, activeHubId, setActiveHubId, setActiveBranchId, createNote, isHidden }) {
   
-  const containerClasses = `flex flex-col h-full w-full md:w-72 bg-surface/50 backdrop-blur-xl border border-border rounded-2xl p-4 transition-all ${
+  const containerClasses = `flex flex-col h-full w-full md:w-72 bg-surface/50 backdrop-blur-xl border border-border planner-card rounded-2xl p-4 transition-all ${
     isHidden ? 'hidden' : (activeHubId ? 'hidden md:flex' : 'flex')
   }`
 
@@ -34,7 +34,7 @@ export default function NexusList({ hubs, activeHubId, setActiveHubId, setActive
                   : 'bg-surface hover:bg-surface-hover border-border/50 hover:border-border'
               }`}
             >
-              <h3 className={`text-sm font-bold truncate ${activeHubId === hub.id ? 'text-brand' : 'text-primary'}`}>
+              <h3 className={`text-sm font-bold whitespace-normal [overflow-wrap:anywhere] ${activeHubId === hub.id ? 'text-brand' : 'text-primary'}`}>
                 {hub.title || 'Untitled Hub'}
               </h3>
               <p className="text-[10px] text-muted mt-1 opacity-70">

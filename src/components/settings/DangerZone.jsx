@@ -1,3 +1,5 @@
+import { useSettings } from '../../contexts/SettingsContext'
+import { playWarning } from '../../utils/audio'
 import { useState } from 'react'
 import ConfirmationDialog from '../common/ConfirmationDialog'
 import { captureConfirmationScope, assertConfirmationScope } from '../../utils/confirmationScope'
@@ -8,6 +10,7 @@ import { useOwnedData } from '../../hooks/useOwnedData'
 
 export default function DangerZone() {
   const workspace = useOwnedData('settings')
+  const { audioChimes } = useSettings()
   
   const [confirmation, setConfirmation] = useState(null)
   const [message, setMessage] = useState('')
@@ -19,6 +22,7 @@ export default function DangerZone() {
         : `Permanently delete tasks, notes, history and settings for ${scope.ownerId ? 'the currently signed-in account, locally and in the cloud' : 'this guest workspace'}? Other accounts, guest data when signed in, and unassigned legacy recovery copies are preserved. If cloud deletion fails, synchronization stays paused until you retry reset. Proceed?`
       setMessage('')
       setConfirmation({ action, scope, description })
+      if (audioChimes) void playWarning()
     } catch (error) { setMessage(error.message) }
   }
   const confirmAction = async () => {

@@ -143,7 +143,7 @@ test('cooperative workspace handoff in isolated signed-out browsers', { timeout:
     const modal = await reader.evaluate(`(()=>{const r=document.querySelector('dialog[open]').getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:innerWidth,height:innerHeight,focus:document.activeElement.textContent};})()`)
     assert.ok(modal.x>=0 && modal.y>=0 && modal.right<=modal.width && modal.bottom<=modal.height)
     assert.equal(modal.focus, 'Cancel')
-    await reader.dialogButton(action)
+    await reader.dialogButton('Switch editing here')
     await reader.wait(editable)
     await writer.wait(readOnly)
     await capture(reader, 'Mobile data after handoff')

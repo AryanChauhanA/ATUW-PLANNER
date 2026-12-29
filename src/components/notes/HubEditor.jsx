@@ -4,7 +4,7 @@ import { Plus, GitBranch, ChevronLeft, Trash2, AlertOctagon, Maximize2, Minimize
 export default function HubEditor({ hub, branches, activeBranchId, activeHubId, setActiveHubId, setActiveBranchId, updateNote, createNote, deleteNote, isHidden, isMaximized, toggleMaximize }) {
   const [deleteArmed, setDeleteArmed] = useState(false)
 
-  const containerClasses = `flex flex-col h-full flex-1 min-w-0 bg-surface/80 backdrop-blur-xl border border-border rounded-2xl p-4 transition-all relative ${
+  const containerClasses = `flex flex-col h-full flex-1 min-w-0 bg-surface/80 backdrop-blur-xl border border-border planner-card rounded-2xl p-4 transition-all relative ${
     isHidden ? 'hidden' : (activeHubId && !activeBranchId ? 'flex' : (activeHubId ? 'hidden md:flex' : 'hidden'))
   }`
 
@@ -53,7 +53,7 @@ export default function HubEditor({ hub, branches, activeBranchId, activeHubId, 
         value={hub.title}
         onChange={(e) => updateNote(hub.id, 'title', e.target.value)}
         placeholder="Hub Title..."
-        className="bg-transparent text-xl md:text-2xl font-bold text-primary focus:outline-none mb-4"
+        className="w-full min-w-0 shrink-0 bg-transparent text-xl md:text-2xl font-bold text-primary focus:outline-none mb-4"
       />
       <textarea
         value={hub.content}
@@ -91,7 +91,7 @@ export default function HubEditor({ hub, branches, activeBranchId, activeHubId, 
                       : 'bg-surface hover:bg-brand/5 border-border hover:border-brand/30 text-primary'
                   }`}
                 >
-                  <span className="text-xs font-bold truncate">{branch.title || 'Untitled'}</span>
+                  <span className="text-xs font-bold line-clamp-2 [overflow-wrap:anywhere]">{branch.title || 'Untitled'}</span>
                   <span className={`text-[9px] truncate ${activeBranchId === branch.id ? 'text-white/80' : 'text-muted'}`}>
                     {branch.content || 'Empty node...'}
                   </span>

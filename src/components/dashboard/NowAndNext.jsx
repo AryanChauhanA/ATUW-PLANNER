@@ -44,7 +44,7 @@ export default function NowAndNext({ tasks }) {
   }
 
   return (
-    <div className="bg-surface/50 backdrop-blur-xl border border-border rounded-2xl p-4 md:p-5 shadow-sm flex flex-col md:h-full relative overflow-hidden">
+    <div className="bg-surface/50 backdrop-blur-xl border border-border planner-card rounded-2xl p-4 md:p-5 shadow-sm flex flex-col md:h-full relative overflow-hidden">
       <div className="absolute top-0 right-0 w-48 h-48 bg-brand/5 rounded-full blur-3xl pointer-events-none -mt-10 -mr-10"></div>
       
       <div className="flex items-center gap-2 mb-4 flex-shrink-0">

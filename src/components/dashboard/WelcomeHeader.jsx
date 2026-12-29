@@ -29,7 +29,7 @@ export default function WelcomeHeader({ user, onLogin }) {
   else if (hour >= 12 && hour < 17) greeting = `Good afternoon, ${name}.`
 
   return (
-    <div className="flex items-center justify-between bg-surface/30 backdrop-blur-xl border border-border/50 rounded-2xl p-5 shadow-sm">
+    <div className="flex items-center justify-between bg-surface/30 backdrop-blur-xl border border-border/50 planner-card rounded-2xl p-5 shadow-sm">
       <div className="flex items-center gap-4 flex-1">
         
         {/* Mobile GitHub Logo */}

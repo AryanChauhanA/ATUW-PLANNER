@@ -72,7 +72,7 @@ export default function BranchEditor({ branch, parentHub, branches, setActiveBra
         value={branch.title}
         onChange={(e) => updateNote(branch.id, 'title', e.target.value)}
         placeholder="Branch Title..."
-        className="bg-transparent text-lg md:text-xl font-bold text-primary focus:outline-none mb-4"
+        className="w-full min-w-0 shrink-0 bg-transparent text-lg md:text-xl font-bold text-primary focus:outline-none mb-4"
       />
       <textarea
         value={branch.content}

@@ -241,6 +241,7 @@ export async function localGuestBrowser() {
       }
       const api = {
         evaluate, wait, click, fill, navigate,
+        screenshot: async () => Buffer.from((await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64'),
         diagnostics: () => evaluate(`(async()=>{const {dataEngine,workspaceAccess}=await import('/src/utils/appData.js'); const probe='atuw-diagnostic:'+crypto.randomUUID();const clientId=await navigator.locks.request(probe,async()=> (await navigator.locks.query()).held.find(lock=>lock.name===probe).clientId);return {clientId,owner:dataEngine.getOwner(),readOnly:dataEngine.status(dataEngine.getOwner()).readOnly,access:workspaceAccess.status(dataEngine.getOwner()),locks:await navigator.locks.query(),url:location.href};})()`),
         key: async (key, modifiers = 0) => {
           await send('Page.bringToFront')
@@ -251,7 +252,7 @@ export async function localGuestBrowser() {
         requestEditing: async () => {
           await api.button('Make this tab editable')
           await wait(`!!document.querySelector('dialog[open]')`)
-          await api.dialogButton('Make this tab editable')
+          await api.dialogButton('Switch editing here')
         },
         button: label => click(`Array.from(document.querySelectorAll('button')).find(node => node.textContent.trim() === ${JSON.stringify(label)} && !node.disabled && node.getBoundingClientRect().width > 0)`),
         text: (text, tag = 'span') => click(`(() => { const node=Array.from(document.querySelectorAll(${JSON.stringify(tag)})).find(node => node.textContent.trim() === ${JSON.stringify(text)} && node.getBoundingClientRect().width > 0); return node?.closest('.cursor-pointer') || node; })()`),

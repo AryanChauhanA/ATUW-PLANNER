@@ -1,3 +1,5 @@
+import { useSettings } from '../../contexts/SettingsContext'
+import { playCreate } from '../../utils/audio'
 import { useState } from 'react'
 import { useOwnedData } from '../../hooks/useOwnedData'
 import { dataEngine, guestImportPrompt } from '../../utils/appData'
@@ -6,6 +8,7 @@ import { captureConfirmationScope, assertConfirmationScope } from '../../utils/c
 
 export default function DataRecovery() {
   const workspace = useOwnedData('settings')
+  const { audioChimes } = useSettings()
   const [message, setMessage] = useState('')
   const [confirmation, setConfirmation] = useState(null)
   const status = dataEngine.status(workspace.ownerId)
@@ -22,6 +25,7 @@ export default function DataRecovery() {
         scope: captureConfirmationScope(dataEngine, workspace.ownerId), check: workspace.assertCurrent,
         description: `Recover older tasks and notes with unknown ownership into ${workspace.ownerId ? 'this account' : 'this guest workspace'}? Only continue if these records belong to you. Originals will be kept.`,
       })
+      if (audioChimes) void playCreate()
     } catch (error) { setMessage(error.message) }
   }
   const confirmRecovery = () => {
@@ -42,7 +46,7 @@ export default function DataRecovery() {
       throw new Error(message, { cause: error })
     }
   }
-  return <div className="bg-surface border border-border rounded-2xl p-5 space-y-3">
+  return <div className="bg-surface border border-border planner-card rounded-2xl p-5 space-y-3">
     <h2 className="font-bold text-primary">Data Recovery &amp; Import</h2>
     <p className="text-sm text-muted">Import guest data to copy this device’s guest tasks and notes into your account. Originals are preserved, repeat imports skip copied records, and completion history and streaks stay unchanged.</p>
     <div className="flex items-start gap-3">

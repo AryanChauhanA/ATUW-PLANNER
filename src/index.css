@@ -17,7 +17,9 @@
   --bg-main: #f8fafc; 
   --bg-surface: rgba(255, 255, 255, 0.7);
   --bg-surface-hover: rgba(255, 255, 255, 0.9);
-  --border-color: rgba(15, 23, 42, 0.1);
+  --border-color: rgba(15, 23, 42, 0.14);
+  --texture-color: rgba(15, 23, 42, 0.088);
+  --card-shadow: 0 3px 14px rgba(15, 23, 42, 0.045), inset 0 1px rgba(255, 255, 255, 0.45);
   --text-main: #0f172a; /* Deep Navy */
   --text-muted: #64748b; 
   --brand-primary: #0ea5e9; /* Cyan (Default) */
@@ -28,9 +30,11 @@
 .dark {
   /* --- DARK MODE --- */
   --bg-main: #020617; 
-  --bg-surface: rgba(2, 6, 23, 0.4);
+  --bg-surface: rgba(12, 21, 43, 0.7);
   --bg-surface-hover: rgba(30, 41, 59, 0.6);
-  --border-color: rgba(255, 255, 255, 0.1);
+  --border-color: rgba(179, 198, 226, 0.15);
+  --texture-color: rgba(179, 198, 226, 0.0536);
+  --card-shadow: 0 4px 18px rgba(0, 0, 0, 0.12), inset 0 1px rgba(179, 198, 226, 0.035);
   --text-main: #f8fafc; /* Crisp White */
   --text-muted: #94a3b8;
   --brand-primary: #0ea5e9; /* Cyan (Default) */
@@ -64,4 +68,25 @@
   -webkit-mask-size: contain;
   -webkit-mask-repeat: no-repeat;
   -webkit-mask-position: center;
+}
+
+/* Original ATUW geometry: an open peak, linked corners, and a small woven W.
+   Static, neutral ink stays independent of accent colors. Panels cover the
+   pattern, keeping text and the schedule's own grid free of decoration. */
+.planner-backdrop {
+  position: relative;
+  isolation: isolate;
+}
+.planner-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--texture-color);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='184' height='184' viewBox='0 0 184 184'%3E%3Cg fill='none' stroke='black' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M24 38l8-14 8 14m-12-5h8M113 29h12v12m-6-6h12M64 114l4 10 5-10 5 10 4-10M142 145l7-7 7 7-7 7z'/%3E%3C/g%3E%3C/svg%3E") repeat;
+}
+.planner-card {
+  border-radius: 1.125rem;
+  box-shadow: var(--card-shadow);
 }

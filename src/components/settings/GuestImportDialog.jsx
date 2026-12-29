@@ -1,14 +1,20 @@
+import { useSettings } from '../../contexts/SettingsContext'
+import { playCreate } from '../../utils/audio'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { guestImportPrompt } from '../../utils/appData'
 
 export default function GuestImportDialog() {
   const prompt = useSyncExternalStore(guestImportPrompt.subscribe, guestImportPrompt.getSnapshot, guestImportPrompt.getSnapshot)
+  const { audioChimes } = useSettings()
   const dialog = useRef(null)
   useEffect(() => {
     const node = dialog.current
-    if (prompt && node && !node.open) node.showModal()
+    if (prompt && node && !node.open) {
+      node.showModal()
+      if (audioChimes) void playCreate()
+    }
     else if (!prompt && node?.open) node.close()
-  }, [prompt])
+  }, [prompt, audioChimes])
   if (!prompt) return null
   const { offer, busy, error } = prompt
   return <dialog ref={dialog} aria-labelledby="guest-import-title" aria-describedby="guest-import-description" onCancel={event => {

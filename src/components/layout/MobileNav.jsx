@@ -21,8 +21,9 @@ export default function MobileNav() {
         
         {/* The Gliding Background Pill */}
         <div 
-          className="absolute left-0 top-0 h-full w-1/4 p-2 transition-transform duration-300 ease-out"
-          style={{ transform: `translateX(${safeIndex * 100}%)` }}
+          className="mobile-nav-selection absolute top-0 h-full p-2 transition-[left] duration-300 ease-out"
+          aria-hidden="true"
+          style={{ left: `calc(0.5rem + (100% - 1rem) * ${safeIndex} / 4)`, width: 'calc((100% - 1rem) / 4)' }}
         >
           <div className="w-full h-full bg-brand/15 rounded-full"></div>
         </div>

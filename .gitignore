@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated local visual reviews; preserve test sources and other artifacts.
+/artifacts/phase2-polish/*.png
+/artifacts/phase2-polish/index.html
+/artifacts/texture-opacity/*.png
+/artifacts/texture-opacity/index.html
+
+# Disposable validation command output only.
+/artifacts/test-output/

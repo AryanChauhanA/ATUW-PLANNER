@@ -26,7 +26,7 @@ export default function NeuralCapture() {
   }
 
   return (
-    <div className="bg-surface/50 backdrop-blur-xl border border-border rounded-2xl p-4 md:p-5 shadow-sm flex flex-col justify-between md:h-full min-h-[160px]">
+    <div className="bg-surface/50 backdrop-blur-xl border border-border planner-card rounded-2xl p-4 md:p-5 shadow-sm flex flex-col justify-between md:h-full min-h-[160px]">
       <div>
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">

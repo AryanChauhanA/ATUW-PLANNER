@@ -12,6 +12,8 @@ export async function component(path, mocks = {}, exportName = 'default') {
   if (source.includes("from '../common/ConfirmationDialog'")) mocks['../common/ConfirmationDialog'] ||= await component('src/components/common/ConfirmationDialog.jsx')
   if (source.includes("from '../../utils/confirmationScope'")) mocks['../../utils/confirmationScope'] ||= await import('../src/utils/confirmationScope.js')
   if (source.includes("from '../../utils/taskTime'")) mocks['../../utils/taskTime'] ||= await import('../src/utils/taskTime.js')
+  if (source.includes("from '../../utils/audio'")) mocks['../../utils/audio'] ||= { playWarning() {}, playCreate() {}, playChime() {} }
+  if (source.includes("from '../../contexts/SettingsContext'")) mocks['../../contexts/SettingsContext'] ||= { useSettings: () => ({ audioChimes: true }) }
   source = source.replace(/import (.+?) from ['"](.+?)['"]/g, (_line, binding, specifier) => {
     if (Object.hasOwn(mocks, specifier)) return `const ${binding} = globalThis[${JSON.stringify(mockKey)}][${JSON.stringify(specifier)}]`
     if (specifier.startsWith('.')) throw new Error(`Unmocked app dependency: ${specifier}`)

@@ -93,7 +93,7 @@ export default function ContributionGrid({ history }) {
   }
 
   return (
-    <div className="bg-surface/50 backdrop-blur-xl border border-border rounded-2xl p-4 md:p-5 shadow-sm flex flex-col min-w-0">
+    <div className="bg-surface/50 backdrop-blur-xl border border-border planner-card rounded-2xl p-4 md:p-5 shadow-sm flex flex-col min-w-0">
       
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">

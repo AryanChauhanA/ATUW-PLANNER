@@ -51,6 +51,6 @@ function WorkspaceStatus({ owner, status, access }) {
       {!access.canRequest && !access.requesting && <span className="text-sm">{access.communication ? 'Wait for the current handoff to finish, then try again.' : 'This browser cannot request a handoff. Return to the writable tab, or close it manually after checking its saved work; editing will transfer automatically.'}</span>}
     </div>}
     <a className="mt-2 inline-block underline" href="/settings">Open Settings</a>
-    {confirmation && <ConfirmationDialog title="Make this tab editable" description="Make this tab editable? The current writer will stop accepting edits and finish or preserve pending work, then become read-only. Both tabs can stay open. Unsaved form drafts stay in their original tab." confirmLabel="Make this tab editable" onConfirm={requestEditing} onCancel={() => setConfirmation(null)} />}
+    {confirmation && <ConfirmationDialog title="Edit in this tab?" description="Switch editing to this tab. Your other tab will stay open in view-only mode, and your saved changes will be preserved. Any unfinished drafts will stay in their original tab." confirmLabel="Switch editing here" onConfirm={requestEditing} onCancel={() => setConfirmation(null)} />}
   </div>
 }

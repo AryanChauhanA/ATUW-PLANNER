@@ -31,7 +31,9 @@ test('handoff dialog preserves its warning and cancellation makes no request', a
   let calls = 0
   const status = await ui(h, () => { calls++; return { ok: true } })
   status.open()
-  assert.match(status.dialog().description, /finish or preserve pending work.*read-only.*Unsaved form drafts stay in their original tab/)
+  assert.equal(status.dialog().title, 'Edit in this tab?')
+  assert.equal(status.dialog().confirmLabel, 'Switch editing here')
+  assert.equal(status.dialog().description, 'Switch editing to this tab. Your other tab will stay open in view-only mode, and your saved changes will be preserved. Any unfinished drafts will stay in their original tab.')
   assert.equal(status.dialog().destructive, undefined)
   status.dialog().onCancel()
   assert.equal(status.dialog(), undefined)

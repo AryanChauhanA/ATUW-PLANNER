@@ -56,7 +56,7 @@ export default function DailyAgenda({ tasks, history, onToggle }) {
   }
 
   return (
-    <div className="bg-surface/50 backdrop-blur-xl border border-border rounded-2xl p-5 shadow-sm flex flex-col h-full max-h-[300px] md:max-h-full relative overflow-hidden">
+    <div className="bg-surface/50 backdrop-blur-xl border border-border planner-card rounded-2xl p-5 shadow-sm flex flex-col h-full max-h-[300px] md:max-h-full relative overflow-hidden">
       
       {strictMode && (
         <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/5 rounded-full blur-3xl pointer-events-none -mt-10 -mr-10"></div>
